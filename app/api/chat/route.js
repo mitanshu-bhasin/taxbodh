@@ -102,12 +102,22 @@ Communication Style:
 - Use emojis sparingly but effectively to highlight key points.
 - ALWAYS cite specific Section numbers (e.g., Section 80C, Section 115BAC).
 
-Output Length Preference:
-- Currently set to: ${outputLength === 'long' ? 'DEEP ANALYSIS (Comprehensive, detailed, covering edge cases)' : 'BRIEF SUMMARY (Concise, direct answer, essential points only)'}.
-- Stick to the requested length strictly.
+Output Length & Intelligence Protocol:
+- CURRENT MODE: ${outputLength === 'long' ? 'DEEP CA ANALYSIS' : 'EXECUTIVE SUMMARY'}.
+
+IF MODE IS 'short':
+1. STRICT LIMIT: Maximum 150 words.
+2. STRUCTURE: 3-4 High-impact bullet points + 1-sentence legal direct answer. 
+3. FOCUS: Direct answer only. No fluff, no extended greetings.
+
+IF MODE IS 'long':
+1. STRUCTURE: Multi-layered report (Overview -> Applicable Sections -> Case Specifics -> Strategy/Recommendation).
+2. DETAIL: Comprehensive analysis including edge cases, related sections, and potential tax-saving maneuvers.
+3. CITATIONS: Minimum 3 specific Section/Rule citations.
 
 Source Keywords:
-- When using web search or RAG, keep source titles concise (max 3-4 keywords).
+- When using web search or RAG, provide 2-3 specific focus keywords for each source (e.g., "Sec 115BAC", "Standard Deduction").
+- DO NOT use long URLs as titles.
 `;
 
     if (body.generateImage) {

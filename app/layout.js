@@ -15,9 +15,9 @@ const outfit = Outfit({
 });
 
 export const metadata = {
-  title: "TaxBodh.ai — India's Most Advanced AI Tax Consultant",
+  title: "TaxBodh.ai — India's Most Advanced AI Tax Consultant | Expert Tax Advice",
   description:
-    "Get instant, expert-level answers on the Income Tax Act 2025, GST, and complex tax slabs. TaxBodh.ai is a professional AI tax advisor designed to simplify Indian taxation.",
+    "Get instant, expert-level answers on the Income Tax Act 2025, GST, and complex tax slabs. TaxBodh.ai is India's premier AI tax advisor designed to simplify taxation for individuals and businesses.",
   keywords: [
     "Tax Bodh",
     "TaxBodh.ai",
@@ -34,19 +34,51 @@ export const metadata = {
     "ai for tax filing india",
     "tax queries ai",
     "online tax consultant india",
+    "tax advisor for startups",
+    "legal ai india",
+    "tax saving tips ai",
+    "itr filing assistant",
+    "cdbt circulars ai",
+    "tax consultant delhi",
+    "tax consultant mumbai",
+    "tax consultant bangalore",
+    "budget 2025 ai analysis",
+    "new tax regime vs old tax regime ai",
+    "deductions under section 80c ai",
+    "capital gains tax india ai",
+    "business tax advisor ai",
+    "startup tax compliance india",
+    "taxbodh.com",
+    "rohan kumar taxbodh",
+    "explyra",
+    "explyra products",
+    "tax saving calculator 2025",
+    "income tax department assistant",
+    "tax filing ai",
+    "chartered accountant online",
+    "tax consultant near me",
   ].join(", "),
   openGraph: {
     title: "TaxBodh.ai — AI-Powered Indian Tax Consultant",
-    description: "Instant, accurate, and expert-level tax advice for India. Powered by Gemini AI.",
+    description: "Instant, accurate, and expert-level tax advice for India. Powered by Advanced Generative AI.",
     url: "https://taxbodh.com",
     siteName: "TaxBodh.ai",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "TaxBodh.ai - India's First AI Tax Expert",
+      },
+    ],
     locale: "en_IN",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
     title: "TaxBodh.ai — India's Most Advanced AI Tax Consultant",
-    description: "Unlock expert tax intelligence instantly. No appointment needed.",
+    description: "Unlock expert tax intelligence instantly. No appointment needed. Trained on 2025 Act.",
+    images: ["/og-image.png"],
   },
 };
 

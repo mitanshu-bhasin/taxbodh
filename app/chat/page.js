@@ -15,7 +15,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { db } from "@/lib/firebase";
 import { doc, setDoc, collection, addDoc, serverTimestamp, getDocs, query, orderBy } from "firebase/firestore";
-import { Copy, AlertTriangle, RefreshCw, Volume2, MoreVertical, ShieldCheck, Zap, Info, CreditCard } from "lucide-react";
+import { Copy, AlertTriangle, RefreshCw, Volume2, MoreVertical, ShieldCheck, Zap, Info, CreditCard, ExternalLink, Trophy, BarChart2 } from "lucide-react";
 import { updateProfile } from "firebase/auth";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -89,6 +89,7 @@ function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated
   const [dob, setDob] = useState(initialSettings?.dob || "");
   const [customInstruction, setCustomInstruction] = useState(initialSettings?.customInstruction || "");
   const [usePastChatSummary, setUsePastChatSummary] = useState(initialSettings?.usePastChatSummary !== false);
+  const [leaderboardOptIn, setLeaderboardOptIn] = useState(initialSettings?.leaderboardOptIn || false);
   const [photoUrl, setPhotoUrl] = useState(user?.photoURL || "");
   const [saving, setSaving] = useState(false);
 
@@ -105,7 +106,7 @@ function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated
       console.error("Failed to update profile picture", err);
     }
 
-    const newSettings = { name, dob, customInstruction, usePastChatSummary };
+    const newSettings = { name, dob, customInstruction, usePastChatSummary, leaderboardOptIn };
     try {
       await setDoc(doc(db, "users", user.uid), { settings: newSettings }, { merge: true });
       onSettingsUpdated(newSettings);
@@ -136,9 +137,14 @@ function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated
             <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 opacity-60">Display Name</label>
             <input type="text" value={name} onChange={e=>setName(e.target.value)} placeholder="Your Name" className="w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-emerald-500/20" style={{ background: dark ? "#1a1a1a" : "#F8FAFC", border: `1px solid ${dark ? "#333" : "#E2E8F0"}` }} />
           </div>
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 opacity-60">Profile Picture URL</label>
-            <input type="url" value={photoUrl} onChange={e=>setPhotoUrl(e.target.value)} placeholder="https://example.com/avatar.jpg" className="w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-emerald-500/20" style={{ background: dark ? "#1a1a1a" : "#F8FAFC", border: `1px solid ${dark ? "#333" : "#E2E8F0"}` }} />
+          <div className="flex items-center gap-4 py-2">
+            <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-emerald-500/20 shrink-0 flex items-center justify-center bg-slate-100 dark:bg-slate-800">
+               {photoUrl ? <img src={photoUrl} alt="" className="w-full h-full object-cover" /> : <span className="text-xl font-bold text-slate-400">?</span>}
+            </div>
+            <div className="flex-1">
+              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 opacity-60">Profile Picture URL</label>
+              <input type="url" value={photoUrl} onChange={e=>setPhotoUrl(e.target.value)} placeholder="https://example.com/avatar.jpg" className="w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-emerald-500/20" style={{ background: dark ? "#1a1a1a" : "#F8FAFC", border: `1px solid ${dark ? "#333" : "#E2E8F0"}` }} />
+            </div>
           </div>
           <div>
             <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 opacity-60">Date of Birth</label>
@@ -152,6 +158,10 @@ function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated
             <input type="checkbox" checked={usePastChatSummary} onChange={e=>setUsePastChatSummary(e.target.checked)} className="mt-1 accent-emerald-500" />
             <span className="text-[11px] opacity-70 group-hover:opacity-100 transition-opacity leading-tight">Enable Memory: Let AI read summaries of your past chats to provide better personalized context.</span>
           </label>
+          <label className="flex items-start gap-3 cursor-pointer pt-1 group">
+            <input type="checkbox" checked={leaderboardOptIn} onChange={e=>setLeaderboardOptIn(e.target.checked)} className="mt-1 accent-amber-500" />
+            <span className="text-[11px] opacity-70 group-hover:opacity-100 transition-opacity leading-tight">Enable Leaderboard: Show my profile in the public ranking.</span>
+          </label>
           <button type="submit" disabled={saving} className="w-full py-3.5 mt-2 rounded-xl font-bold bg-black text-white dark:bg-white dark:text-black text-sm shadow-xl cursor-pointer disabled:opacity-50 transition-transform active:scale-95">
             {saving ? "Saving..." : "Save Settings"}
           </button>
@@ -159,6 +169,82 @@ function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated
       </div>
     </div>
   )
+}
+
+function LeaderboardModal({ dark, onClose }) {
+  const [leaders, setLeaders] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchLead = async () => {
+      try {
+        const snap = await getDocs(collection(db, "users"));
+        const allUsers = [];
+        snap.forEach(doc => {
+          const d = doc.data();
+          if (d.settings?.leaderboardOptIn) {
+            allUsers.push({ 
+              id: doc.id, 
+              name: d.settings?.name || d.email?.split("@")[0] || "User", 
+              photo: d.photoURL || null, 
+              spent: d.creditsSpent || 0 
+            });
+          }
+        });
+        allUsers.sort((a,b) => b.spent - a.spent);
+        setLeaders(allUsers.slice(0, 10));
+      } catch (err) {
+        console.error("Leaderboard fetch error:", err);
+      }
+      setLoading(false);
+    };
+    fetchLead();
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.8)" : "rgba(0,0,0,0.4)", backdropFilter: "blur(12px)" }}>
+      <div className="relative rounded-3xl p-8 w-full max-w-lg overflow-hidden" style={{ background: dark ? "#0a0a0a" : "#FFFFFF", border: `1px solid ${dark ? "#333333" : "#E2E8F0"}`, color: dark ? "white" : "black", animation: "fadeInUp 0.3s ease" }}>
+        <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors text-slate-400 hover:bg-black/10">✕</button>
+        
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500"><Trophy size={22}/></div>
+            <div>
+              <h2 className="text-xl font-black tracking-tight">Top Taxpayers</h2>
+              <p className="text-[10px] opacity-50 tracking-widest font-bold uppercase">Weekly Leaderboard</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-3 mb-6 max-h-[40vh] overflow-y-auto custom-scrollbar pr-2">
+          {loading ? <div className="text-center py-4 text-sm opacity-50">Loading ranks...</div> : leaders.length > 0 ? leaders.map((l, i) => (
+            <div key={i} className="flex items-center gap-4 p-3 rounded-2xl border relative overflow-hidden" style={{ borderColor: i === 0 ? "#F59E0B" : i === 1 ? "#94A3B8" : i === 2 ? "#B45309" : (dark ? "#222" : "#E2E8F0"), background: dark ? "#111" : "#FAFAFA" }}>
+              <div className="text-xl font-black tabular-nums min-w-[24px] text-center" style={{ color: i === 0 ? "#F59E0B" : i === 1 ? "#94A3B8" : i === 2 ? "#B45309" : (dark ? "white" : "black") }}>#{i+1}</div>
+              <div className="w-10 h-10 rounded-full overflow-hidden bg-slate-200 shrink-0 border border-slate-300 dark:border-slate-700">
+                {l.photo ? <img src={l.photo} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs font-bold text-slate-500 bg-slate-200">{l.name[0].toUpperCase()}</div>}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-bold truncate text-sm">{l.name}</p>
+                <p className="text-[10px] opacity-60">Credits Used: {l.spent}</p>
+              </div>
+              {i < 3 && (
+                <div className="px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wider tabular-nums" style={{ background: i === 0 ? "rgba(245,158,11,0.1)" : "rgba(16,185,129,0.1)", color: i === 0 ? "#F59E0B" : "#10B981" }}>
+                  +{i === 0 ? 20 : i === 1 ? 10 : 5} Bonus
+                </div>
+              )}
+            </div>
+          )) : <div className="text-center py-4 text-sm opacity-50">No users opted in yet.</div>}
+        </div>
+
+        <div className="p-4 rounded-xl border bg-emerald-500/5 border-emerald-500/20 text-center">
+          <p className="text-[11px] leading-relaxed text-emerald-600 dark:text-emerald-400 font-medium">
+            🥇 Weekly Rewards: Rank 1 (+20), Rank 2 (+10), Rank 3 (+5).<br/>
+            🗓️ All users receive <strong>100 Credits</strong> on the 1st of every month!
+          </p>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function PricingModal({ dark, onClose }) {
@@ -628,16 +714,19 @@ function MessageBubble({ message, dark, onRetry, user }) {
         }}
       >
         {!isUser && (
-          <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button onClick={() => setShowMenu(!showMenu)} className="p-1 rounded-md hover:bg-black/10 cursor-pointer" style={{ color: dark ? "rgba(255,255,255,0.5)" : "#94A3B8" }}>
+          <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5 translate-y-[-4px] group-hover:translate-y-0 duration-300">
+            <button onClick={handleListen} className={`p-2 rounded-xl border transition-all cursor-pointer ${isPlaying ? 'bg-emerald-500 border-emerald-500 text-white animate-pulse shadow-lg shadow-emerald-500/20' : 'bg-white/5 border-white/10 hover:bg-white/10'}`} title="Listen to response">
+              <Volume2 size={16} fill={isPlaying ? "currentColor" : "none"} />
+            </button>
+            <button onClick={() => setShowMenu(!showMenu)} className="p-2 rounded-xl border bg-white/5 border-white/10 hover:bg-white/10 text-slate-400 cursor-pointer" title="More options">
               <MoreVertical size={16} />
             </button>
             {showMenu && (
-              <div className="absolute right-0 top-6 mt-1 w-32 rounded-lg shadow-xl z-10 py-1 overflow-hidden" style={{ background: dark ? "#334155" : "#FFFFFF", border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "#E2E8F0"}` }}>
-                <button onClick={handleCopy} className="w-full text-left px-3 py-1.5 text-xs flex items-center gap-2 hover:bg-black/5 cursor-pointer"><Copy size={13}/> Copy</button>
-                <button onClick={handleListen} className="w-full text-left px-3 py-1.5 text-xs flex items-center gap-2 hover:bg-black/5 cursor-pointer"><Volume2 size={13}/> {isPlaying ? "Playing..." : "Listen"}</button>
-                <button onClick={() => { setShowMenu(false); onRetry?.(); }} className="w-full text-left px-3 py-1.5 text-xs flex items-center gap-2 hover:bg-black/5 cursor-pointer"><RefreshCw size={13}/> Retry</button>
-                <button onClick={handleReport} className="w-full text-left px-3 py-1.5 text-xs flex items-center gap-2 hover:bg-black/5 cursor-pointer text-red-500"><AlertTriangle size={13}/> Report</button>
+              <div className="absolute right-0 top-10 mt-1 w-32 rounded-2xl shadow-2xl z-[100] py-2 overflow-hidden border animate-fadeInUp" style={{ background: dark ? "#111" : "#FFFFFF", borderColor: dark ? "#333" : "#E2E8F0" }}>
+                <button onClick={handleCopy} className="w-full text-left px-4 py-2 text-xs font-bold flex items-center gap-2 hover:bg-emerald-500/10 hover:text-emerald-500 transition-colors cursor-pointer tracking-tight"><Copy size={13}/> Copy</button>
+                <button onClick={() => { setShowMenu(false); onRetry?.(); }} className="w-full text-left px-4 py-2 text-xs font-bold flex items-center gap-2 hover:bg-emerald-500/10 hover:text-emerald-500 transition-colors cursor-pointer tracking-tight"><RefreshCw size={13}/> Retry</button>
+                <div className="h-px bg-white/5 mx-2 my-1" />
+                <button onClick={handleReport} className="w-full text-left px-4 py-2 text-xs font-bold flex items-center gap-2 hover:bg-red-500/10 text-red-500 transition-colors cursor-pointer tracking-tight"><AlertTriangle size={13}/> Report</button>
               </div>
             )}
           </div>
@@ -681,9 +770,9 @@ function MessageBubble({ message, dark, onRetry, user }) {
           <div className="mt-4 rounded-2xl overflow-hidden border border-emerald-500/20 shadow-lg group/img relative bg-slate-900">
              {/* eslint-disable-next-line @next/next/no-img-element */}
              <img src={imageUrl} alt="AI Visualization" className="w-full h-auto object-cover max-h-[400px] transition-transform duration-500 group-hover/img:scale-[1.02]" />
-             <div className="absolute inset-x-0 bottom-0 p-3 bg-linear-to-t from-black/60 to-transparent">
-                <p className="text-[0.65rem] text-white/90 font-medium tracking-tight flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+             <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
+                <p className="text-[0.65rem] text-white/90 font-black tracking-widest uppercase flex items-center gap-1.5 translate-y-2 group-hover:translate-y-0 transition-transform duration-500">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#10B981]" />
                   Visual Tax Intelligence Generated
                 </p>
              </div>
@@ -691,46 +780,48 @@ function MessageBubble({ message, dark, onRetry, user }) {
         )}
         
         {message.sources && message.sources.length > 0 && (
-          <div className="mt-6 pt-4 border-t" style={{ borderColor: dark ? "rgba(255,255,255,0.06)" : "#F1F5F9" }}>
-            <details className="group/sources appearance-none">
-              <summary className="cursor-pointer list-none flex items-center gap-2 outline-none select-none">
-                <div className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center gap-1.5 shadow-sm">
-                  <ShieldCheck size={10} /> Verified Sources
-                </div>
-                <div className="h-px flex-1 bg-linear-to-r from-emerald-500/20 to-transparent" />
-                <span className="text-[10px] uppercase font-black tracking-tighter opacity-30 hover:opacity-100 transition-opacity group-open/sources:hidden px-2">Show {message.sources.length} Intelligence Points</span>
-                <span className="text-[10px] uppercase font-black tracking-tighter opacity-30 hover:opacity-100 transition-opacity hidden group-open/sources:inline px-2">Collapse Data</span>
-              </summary>
-              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 animate-fadeInUp">
-                {message.sources.map((s, i) => {
-                  // Transform title to simple keywords for cleaner Vercel-look
-                  const keywords = (s.title || s.domain || "Source")
-                    .split(" ")
-                    .filter(w => w.length > 3)
-                    .slice(0, 3)
-                    .join(" ");
-                  
-                  return (
-                    s.uri !== "#" ? (
-                      <a key={i} href={s.uri} target="_blank" rel="noopener noreferrer" className="px-4 py-2.5 rounded-xl border text-[10px] font-bold transition-all hover:border-emerald-500/50 hover:bg-emerald-500/5 active:scale-95 group/src flex items-center justify-between" style={{ background: dark ? "rgba(255,255,255,0.02)" : "#FFF", borderColor: dark ? "rgba(255,255,255,0.06)" : "#E2E8F0" }}>
-                        <div className="flex flex-col gap-0.5">
-                          <span className="opacity-80 group-hover/src:text-emerald-500 transition-colors uppercase tracking-tight">{keywords || "Reference Source"}</span>
-                          <div className="text-[8px] opacity-30 group-hover/src:opacity-60">{s.domain}</div>
-                        </div>
-                        <div className="w-5 h-5 rounded-full bg-black/5 dark:bg-white/5 flex items-center justify-center opacity-0 group-hover/src:opacity-100 transition-opacity">
-                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17L17 7M7 7h10v10"/></svg>
-                        </div>
-                      </a>
-                    ) : (
-                      <div key={i} className="px-4 py-2.5 rounded-xl border text-[10px] font-bold flex items-center gap-2" style={{ background: "rgba(16,185,129,0.05)", borderColor: "rgba(16,185,129,0.2)", color: "#10B981" }}>
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        {s.title}
-                      </div>
-                    )
-                  )
-                })}
+          <div className="mt-8 pt-6 border-t" style={{ borderColor: dark ? "rgba(255,255,255,0.06)" : "#F1F5F9" }}>
+            <div className="flex items-center gap-2 mb-4">
+              <div className="px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center gap-2 shadow-sm">
+                <ShieldCheck size={11} /> Expert Grounding
               </div>
-            </details>
+              <div className="h-px flex-1 bg-gradient-to-r from-emerald-500/20 to-transparent" />
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {message.sources.map((s, i) => {
+                const keywordList = (s.title || "Official Source")
+                  .replace(/[\(\)\[\]]/g, "")
+                  .split(" ")
+                  .filter(w => w.length > 4 && !["Income", "Indian", "India", "Act", "2025", "Legal", "General", "Rules"].includes(w))
+                  .slice(0, 2);
+                
+                const keywords = keywordList.length ? keywordList.join(" • ") : "Reference Data";
+                
+                return (
+                  <a 
+                    key={i} 
+                    href={s.uri !== "#" ? s.uri : undefined} 
+                    target="_blank" 
+                    rel="noopener noreferrer" 
+                    className="group/src px-4 py-3 rounded-2xl border transition-all hover:bg-emerald-500/5 hover:border-emerald-500/40 hover:translate-y-[-2px] flex items-center justify-between gap-3 shadow-sm"
+                    style={{ background: dark ? "#111" : "#FFF", borderColor: dark ? "#222" : "#F1F5F9" }}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 group-hover/src:text-emerald-500 transition-colors truncate">
+                        {keywords}
+                      </p>
+                      <p className="text-[9px] font-bold opacity-30 mt-0.5 group-hover/src:opacity-60 truncate">{s.domain || "Internal Archive"}</p>
+                    </div>
+                    {s.uri !== "#" && (
+                      <div className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0 opacity-0 group-hover/src:opacity-100 transition-all scale-75 group-hover/src:scale-100">
+                        <ExternalLink size={12} />
+                      </div>
+                    )}
+                  </a>
+                );
+              })}
+            </div>
           </div>
         )}
         
@@ -785,6 +876,7 @@ export default function Home() {
   const [showAuth, setShowAuth] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showPricing, setShowPricing] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showBuy, setShowBuy] = useState(false);
   const [guestUsed, setGuestUsed] = useState(0); 
   
@@ -845,19 +937,23 @@ export default function Home() {
   };
 
   const handleNewChat = () => {
-    if (!isGuest && messages.length > 0) {
-      fetch("/api/summarize", {
-        method: "POST",
-        headers: { "Content-Type" : "application/json" },
-        body: JSON.stringify({
-          userId: user.uid,
-          chatLog: messages.map(m => `${m.role}: ${m.content}`).join("\n")
-        })
-      }).catch(console.error); 
+    // If there's an active non-empty chat and we're switching away, summarize it for memory
+    if (!isGuest && messages.length > 2 && !currentChatId) {
+       // Only auto-summarize if it's longer than a hello
+       fetch("/api/summarize", {
+         method: "POST",
+         headers: { "Content-Type" : "application/json" },
+         body: JSON.stringify({
+           userId: user.uid,
+           chatLog: messages.map(m => `${m.role}: ${m.content}`).join("\n")
+         })
+       }).catch(console.error);
     }
     setMessages([]);
     setCurrentChatId(null);
     setCredits(null);
+    // Force focus to input for premium feel
+    setTimeout(() => inputRef.current?.focus(), 50);
   };
 
   const handleFileChange = (e) => {
@@ -901,13 +997,20 @@ export default function Home() {
 
     let targetChatId = currentChatId;
     if (!isGuest) {
+      const isFirstMessage = !currentChatId;
       targetChatId = currentChatId || Date.now().toString();
-      if (!currentChatId) {
+      
+      const chatTitle = text.substring(0, 40) || "Visual Query";
+      
+      if (isFirstMessage) {
         setCurrentChatId(targetChatId);
-        setChatHistory([{ id: targetChatId, title: text.substring(0, 30) || "New Chat", updatedAt: Date.now(), messages: newMessages }, ...chatHistory]);
+        // Optimistic update for UI history
+        setChatHistory(prev => [{ id: targetChatId, title: chatTitle, updatedAt: Date.now(), messages: newMessages }, ...prev]);
       }
+      
+      // Persist to Cloud
       setDoc(doc(db, "users", user.uid, "chats", targetChatId), {
-        title: newMessages[0]?.content?.substring(0, 30) || "New Chat",
+        title: chatTitle,
         updatedAt: serverTimestamp(),
         messages: newMessages
       }, { merge: true }).catch(console.error);
@@ -972,6 +1075,7 @@ export default function Home() {
       {showAuth && <AuthModal dark={dark} onClose={() => setShowAuth(false)} />}
       {showSettings && <SettingsModal dark={dark} onClose={() => setShowSettings(false)} user={user} initialSettings={localSettings} onSettingsUpdated={(s) => setLocalSettings(s)} />}
       {showPricing && <PricingModal dark={dark} onClose={() => setShowPricing(false)} />}
+      {showLeaderboard && <LeaderboardModal dark={dark} onClose={() => setShowLeaderboard(false)} />}
       {showBuy && <BuyCreditsModal dark={dark} onClose={() => setShowBuy(false)} user={user} />}
 
       <Sidebar 
@@ -1004,6 +1108,9 @@ export default function Home() {
           <div className="flex flex-wrap items-center gap-4">
             {!isGuest && (
               <>
+                <button onClick={() => setShowLeaderboard(true)} className="w-9 h-9 flex items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 transition-colors shrink-0" title="View Weekly Leaderboard">
+                  <Trophy size={18} />
+                </button>
                 <div className="relative group/mode">
                   <button 
                     onClick={() => setOutputLength(outputLength === "short" ? "long" : "short")}
@@ -1034,7 +1141,7 @@ export default function Home() {
                     title="Live Web Intelligence"
                   >
                     <div className={`w-8 h-4 rounded-full relative transition-colors ${webAccess ? "bg-emerald-500" : (dark ? "bg-white/10" : "bg-slate-200")}`}>
-                      <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${webAccess ? "left-4.5" : "left-0.5 shadow-sm"}`} />
+                      <div className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform shadow-sm" style={{ transform: webAccess ? "translateX(18px)" : "translateX(2px)" }} />
                     </div>
                     <span className="text-[0.55rem] font-black uppercase tracking-tighter" style={{ color: webAccess ? "#10B981" : "#94A3B8" }}>Web AI</span>
                   </button>
@@ -1045,7 +1152,7 @@ export default function Home() {
                     title="Think Mode (Deep Reasoning)"
                   >
                     <div className={`w-8 h-4 rounded-full relative transition-colors ${isThinking ? "bg-amber-500" : (dark ? "bg-white/10" : "bg-slate-200")}`}>
-                      <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${isThinking ? "left-4.5" : "left-0.5 shadow-sm"}`} />
+                      <div className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform shadow-sm" style={{ transform: isThinking ? "translateX(18px)" : "translateX(2px)" }} />
                     </div>
                     <span className="text-[0.55rem] font-black uppercase tracking-tighter" style={{ color: isThinking ? "#F59E0B" : "#94A3B8" }}>Think</span>
                   </button>
@@ -1056,7 +1163,7 @@ export default function Home() {
                     title="Visual Visualization"
                   >
                     <div className={`w-8 h-4 rounded-full relative transition-colors ${enableImage ? "bg-purple-500" : (dark ? "bg-white/10" : "bg-slate-200")}`}>
-                      <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${enableImage ? "left-4.5" : "left-0.5 shadow-sm"}`} />
+                      <div className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform shadow-sm" style={{ transform: enableImage ? "translateX(18px)" : "translateX(2px)" }} />
                     </div>
                     <span className="text-[0.55rem] font-black uppercase tracking-tighter" style={{ color: enableImage ? "#A855F7" : "#94A3B8" }}>Visual</span>
                   </button>
