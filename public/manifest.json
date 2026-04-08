@@ -1,0 +1,52 @@
+{
+  "id": "/",
+  "name": "TaxBodh.ai",
+  "short_name": "TaxBodh",
+  "description": "AI-powered Assistant for Indian Income Tax & GST Queries. Trained on the 2025 Income Tax Act.",
+  "start_url": "/chat",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#000000",
+  "theme_color": "#10B981",
+  "categories": ["finance", "productivity", "business"],
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/dashboard.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "TaxBodh.ai Dashboard"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ask Tax Question",
+      "short_name": "Ask",
+      "description": "Start a new tax consultation",
+      "url": "/chat",
+      "icons": [{ "src": "/logo.png", "sizes": "96x96" }]
+    }
+  ]
+}

@@ -11,12 +11,20 @@ import {
   reloadCurrentUser,
 } from "@/lib/auth";
 import { useState, useRef, useEffect, useCallback } from "react";
+import Image from "next/image";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { db } from "@/lib/firebase";
-import { doc, setDoc, collection, addDoc, serverTimestamp, getDocs, query, orderBy } from "firebase/firestore";
-import { Copy, AlertTriangle, RefreshCw, Volume2, MoreVertical, ShieldCheck, Zap, Info, CreditCard, ExternalLink, Trophy, BarChart2 } from "lucide-react";
+import { 
+  Copy, AlertTriangle, RefreshCw, Volume2, MoreVertical, 
+  ShieldCheck, Zap, Info, CreditCard, ExternalLink, 
+  Trophy, BarChart2, Trash2, X, Paperclip, Edit2, Send, BrainCircuit, ScanSearch, PlusCircle, Sparkles
+} from "lucide-react";
+import { doc, setDoc, collection, addDoc, serverTimestamp, getDocs, query, orderBy, deleteDoc } from "firebase/firestore";
 import { updateProfile } from "firebase/auth";
+import ClientFilesModal from "@/components/ClientFilesModal";
+import Sidebar from "@/components/Sidebar/Sidebar";
+
 
 // ════════════════════════════════════════════════════════════════════════════
 // TaxBodh.com — Main Application 
@@ -67,24 +75,8 @@ function friendlyError(code) {
   return map[code] || "Something went wrong. Please try again.";
 }
 
-function ThemeToggle({ dark, toggle }) {
-  return (
-    <button
-      onClick={toggle}
-      title={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="w-9 h-9 rounded-xl flex items-center justify-center text-lg transition-all duration-300 cursor-pointer shrink-0"
-      style={{
-        background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)",
-        color: dark ? "#FBBF24" : "#475569",
-        border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`,
-      }}
-    >
-      {dark ? "☀️" : "🌙"}
-    </button>
-  );
-}
 
-function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated }) {
+function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated, pastSummaries, onClearMemory }) {
   const [name, setName] = useState(initialSettings?.name || "");
   const [dob, setDob] = useState(initialSettings?.dob || "");
   const [customInstruction, setCustomInstruction] = useState(initialSettings?.customInstruction || "");
@@ -92,6 +84,11 @@ function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated
   const [leaderboardOptIn, setLeaderboardOptIn] = useState(initialSettings?.leaderboardOptIn || false);
   const [photoUrl, setPhotoUrl] = useState(user?.photoURL || "");
   const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState("profile");
+  const [editingIdx, setEditingIdx] = useState(null);
+  const [editText, setEditText] = useState("");
+  const [deleteConfirmIdx, setDeleteConfirmIdx] = useState(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -117,55 +114,197 @@ function SettingsModal({ dark, onClose, user, initialSettings, onSettingsUpdated
     setSaving(false);
   };
 
+  const handleUpdateMemoryItem = async (idx, content) => {
+    if (!user) return;
+    const newSummaries = [...pastSummaries];
+    newSummaries[idx] = content.trim();
+    try {
+      await setDoc(doc(db, "users", user.uid), { pastSummaries: newSummaries }, { merge: true });
+      onSettingsUpdated({ ...initialSettings, pastSummaries: newSummaries }, true); // Pass a flag to indicate memory update
+      setEditingIdx(null);
+    } catch (e) {
+      alert("Failed to update memory.");
+    }
+  };
+
+  const handleDeleteMemoryItem = async (idx) => {
+    if (!user) return;
+    const newSummaries = [...pastSummaries];
+    newSummaries.splice(idx, 1);
+    try {
+      await setDoc(doc(db, "users", user.uid), { pastSummaries: newSummaries }, { merge: true });
+      onSettingsUpdated({ ...initialSettings, pastSummaries: newSummaries }, true);
+      setDeleteConfirmIdx(null);
+    } catch (e) {
+      alert("Failed to delete memory.");
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.7)" : "rgba(0,0,0,0.4)", backdropFilter: "blur(8px)" }}>
+    <div className="fixed inset-0 z-100 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.85)" : "rgba(0,0,0,0.5)", backdropFilter: "blur(12px)" }}>
       <div
-        className="relative rounded-2xl p-8 w-full max-w-md"
+        className="relative rounded-3xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] shadow-2xl"
         style={{
-          background: dark ? "#111111" : "#FFFFFF",
-          border: `1px solid ${dark ? "#333333" : "#E2E8F0"}`,
-          boxShadow: dark ? "0 0 0 1px #333, 0 25px 50px -12px rgba(0,0,0,0.5)" : "0 25px 50px -12px rgba(0,0,0,0.15)",
-          animation: "fadeInUp 0.3s ease",
+          background: dark ? "#0a0a0a" : "#FFFFFF",
+          border: `1px solid ${dark ? "#222" : "#E2E8F0"}`,
+          animation: "fadeInUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
           color: dark ? "white" : "black"
         }}
       >
-        <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors text-slate-400 hover:bg-black/10">✕</button>
-        <h2 className="text-xl font-bold mb-5 flex items-center gap-2">⚙️ Personalize TaxBodh</h2>
+        <button onClick={onClose} className="absolute top-5 right-5 w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-all hover:bg-white/10 hover:rotate-90 active:scale-90 text-slate-400 z-10" aria-label="Close modal"><X size={24} /></button>
         
-        <form onSubmit={handleSave} className="space-y-4">
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 opacity-60">Display Name</label>
-            <input type="text" value={name} onChange={e=>setName(e.target.value)} placeholder="Your Name" className="w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-emerald-500/20" style={{ background: dark ? "#1a1a1a" : "#F8FAFC", border: `1px solid ${dark ? "#333" : "#E2E8F0"}` }} />
-          </div>
-          <div className="flex items-center gap-4 py-2">
-            <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-emerald-500/20 shrink-0 flex items-center justify-center bg-slate-100 dark:bg-slate-800">
-               {photoUrl ? <img src={photoUrl} alt="" className="w-full h-full object-cover" /> : <span className="text-xl font-bold text-slate-400">?</span>}
-            </div>
-            <div className="flex-1">
-              <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 opacity-60">Profile Picture URL</label>
-              <input type="url" value={photoUrl} onChange={e=>setPhotoUrl(e.target.value)} placeholder="https://example.com/avatar.jpg" className="w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-emerald-500/20" style={{ background: dark ? "#1a1a1a" : "#F8FAFC", border: `1px solid ${dark ? "#333" : "#E2E8F0"}` }} />
-            </div>
-          </div>
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 opacity-60">Date of Birth</label>
-            <input type="date" value={dob} onChange={e=>setDob(e.target.value)} className="w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-emerald-500/20" style={{ background: dark ? "#1a1a1a" : "#F8FAFC", border: `1px solid ${dark ? "#333" : "#E2E8F0"}` }} />
-          </div>
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-widest mb-1.5 opacity-60">Custom Instructions for AI</label>
-            <textarea value={customInstruction} onChange={e=>setCustomInstruction(e.target.value)} rows="3" placeholder="E.g., I am a freelancer in IT sector..." className="w-full px-4 py-2.5 rounded-xl text-sm outline-none resize-none transition-all focus:ring-2 focus:ring-emerald-500/20" style={{ background: dark ? "#1a1a1a" : "#F8FAFC", border: `1px solid ${dark ? "#333" : "#E2E8F0"}` }} />
-          </div>
-          <label className="flex items-start gap-3 cursor-pointer pt-1 group">
-            <input type="checkbox" checked={usePastChatSummary} onChange={e=>setUsePastChatSummary(e.target.checked)} className="mt-1 accent-emerald-500" />
-            <span className="text-[11px] opacity-70 group-hover:opacity-100 transition-opacity leading-tight">Enable Memory: Let AI read summaries of your past chats to provide better personalized context.</span>
-          </label>
-          <label className="flex items-start gap-3 cursor-pointer pt-1 group">
-            <input type="checkbox" checked={leaderboardOptIn} onChange={e=>setLeaderboardOptIn(e.target.checked)} className="mt-1 accent-amber-500" />
-            <span className="text-[11px] opacity-70 group-hover:opacity-100 transition-opacity leading-tight">Enable Leaderboard: Show my profile in the public ranking.</span>
-          </label>
-          <button type="submit" disabled={saving} className="w-full py-3.5 mt-2 rounded-xl font-bold bg-black text-white dark:bg-white dark:text-black text-sm shadow-xl cursor-pointer disabled:opacity-50 transition-transform active:scale-95">
-            {saving ? "Saving..." : "Save Settings"}
+        <div className="flex border-b" style={{ borderColor: dark ? "#1a1a1a" : "#F1F5F9" }}>
+          <button onClick={() => setActiveTab("profile")} className={`px-8 py-5 text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center gap-2 ${activeTab === "profile" ? "text-emerald-500 bg-emerald-500/5" : "opacity-30 hover:opacity-100"}`}>
+             <div className={`w-2 h-2 rounded-full ${activeTab === "profile" ? "bg-emerald-500 shadow-[0_0_12px_#10B981]" : "bg-transparent border border-white/20"}`} />
+             User Identity
           </button>
-        </form>
+          <button onClick={() => setActiveTab("memory")} className={`px-8 py-5 text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center gap-2 ${activeTab === "memory" ? "text-emerald-500 bg-emerald-500/5" : "opacity-30 hover:opacity-100"}`}>
+             <div className={`w-2 h-2 rounded-full ${activeTab === "memory" ? "bg-emerald-500 shadow-[0_0_12px_#10B981]" : "bg-transparent border border-white/20"}`} />
+             Neural Memory
+          </button>
+        </div>
+
+        <div className="p-10 overflow-y-auto custom-scrollbar">
+          {activeTab === "profile" ? (
+            <form onSubmit={handleSave} className="space-y-6">
+              <h2 className="text-2xl font-black mb-6 flex items-center gap-2 outfit tracking-tight">⚙️ Personalize Identity</h2>
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-[0.2em] mb-2 opacity-40">Security Name</label>
+                <input type="text" value={name} onChange={e=>setName(e.target.value)} placeholder="Full Name" className="w-full px-5 py-4 rounded-2xl text-sm outline-none transition-all focus:ring-4 focus:ring-emerald-500/10 font-bold" style={{ background: dark ? "rgba(255,255,255,0.03)" : "#F8FAFC", border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "#E2E8F0"}` }} />
+              </div>
+              <div className="flex items-center gap-5 py-2">
+                <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-emerald-500/20 shrink-0 flex items-center justify-center bg-emerald-500/10 shadow-xl relative">
+                   {/* eslint-disable-next-line @next/next/no-img-element */}
+                   {photoUrl && <img src={photoUrl} alt="Profile" className="object-cover absolute inset-0 z-10 w-full h-full" onError={(e) => { e.target.style.display = 'none'; }} />}
+                   <span className="text-2xl font-black text-emerald-500 absolute z-0">{(user?.displayName || user?.email || "?")[0].toUpperCase()}</span>
+                </div>
+                <div className="flex-1">
+                  <label className="block text-[10px] font-black uppercase tracking-[0.2em] mb-2 opacity-40">Avatar Source URL</label>
+                  <input type="url" value={photoUrl} onChange={e=>setPhotoUrl(e.target.value)} placeholder="https://..." className="w-full px-5 py-3 rounded-2xl text-[11px] outline-none transition-all focus:ring-4 focus:ring-emerald-500/10 font-mono" style={{ background: dark ? "rgba(255,255,255,0.03)" : "#F8FAFC", border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "#E2E8F0"}` }} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-[0.2em] mb-2 opacity-40">Birth Registry</label>
+                  <input type="date" value={dob} onChange={e=>setDob(e.target.value)} className="w-full px-5 py-4 rounded-2xl text-sm outline-none transition-all focus:ring-4 focus:ring-emerald-500/10 font-bold" style={{ background: dark ? "rgba(255,255,255,0.03)" : "#F8FAFC", border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "#E2E8F0"}` }} />
+                </div>
+                <div className="col-span-2">
+                   <label className="block text-[10px] font-black uppercase tracking-[0.2em] mb-2 opacity-40">Leaderboard Participation</label>
+                   <button type="button" onClick={()=>setLeaderboardOptIn(!leaderboardOptIn)} className={`w-full py-5 rounded-2xl text-xs font-black uppercase tracking-widest transition-all border-2 flex items-center justify-center gap-3 ${leaderboardOptIn ? 'bg-amber-500 text-white border-amber-400 shadow-[0_20px_40px_-10px_rgba(245,158,11,0.3)]' : 'bg-slate-100 border-slate-200 text-slate-500 dark:bg-white/5 dark:border-white/10 dark:text-slate-400 hover:border-emerald-500/30'}`}>
+                      {leaderboardOptIn ? <><Trophy size={18} fill="white" className="animate-bounce"/> Ranked Competitor</> : <><Trophy size={18} className="opacity-40"/> Go Public (Opt In)</>}
+                   </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-[0.2em] mb-2 opacity-40">Agent Instructions</label>
+                <textarea value={customInstruction} onChange={e=>setCustomInstruction(e.target.value)} rows="3" placeholder="Context for tailored tax advice..." className="w-full px-5 py-4 rounded-2xl text-sm outline-none resize-none transition-all focus:ring-4 focus:ring-emerald-500/10 font-medium" style={{ background: dark ? "rgba(255,255,255,0.03)" : "#F8FAFC", border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "#E2E8F0"}` }} />
+              </div>
+              <label className="flex items-start gap-3 cursor-pointer pt-2 group">
+                <input type="checkbox" checked={usePastChatSummary} onChange={e=>setUsePastChatSummary(e.target.checked)} className="mt-1 w-4 h-4 accent-emerald-500" />
+                <span className="text-[10px] font-black uppercase tracking-widest opacity-40 group-hover:opacity-100 transition-opacity leading-tight">Sync Brain: Utilize past conversation summaries</span>
+              </label>
+              <button type="submit" disabled={saving} className="w-full py-5 mt-4 rounded-2xl font-black bg-emerald-500 text-white text-xs uppercase tracking-[0.3em] shadow-2xl shadow-emerald-500/20 cursor-pointer disabled:opacity-50 transition-all hover:translate-y-[-2px] active:translate-y-0">
+                {saving ? "Processing..." : "Update Intelligence Node"}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-black mb-2 outfit tracking-tight flex items-center gap-3">🧠 AI Neural Memory</h2>
+                <p className="text-[10px] font-bold uppercase tracking-widest opacity-40 mb-8">Management of learned contextual data</p>
+              </div>
+
+              {pastSummaries && pastSummaries.length > 0 ? (
+                <div className="space-y-4">
+                  {pastSummaries.map((summary, idx) => (
+                    <div key={idx} className="p-6 rounded-2xl border text-xs leading-relaxed font-medium relative group transition-all hover:border-emerald-500/30" style={{ background: dark ? "rgba(255,255,255,0.02)" : "#F8FAFC", borderColor: dark ? "rgba(255,255,255,0.06)" : "#E2E8F0" }}>
+                      <div className="absolute -left-1 top-6 w-1 h-8 bg-emerald-500 rounded-full shadow-[0_0_10px_#10B981]" />
+                      
+                              {editingIdx === idx ? (
+                                <div className="space-y-4">
+                                  <textarea 
+                                    value={editText} 
+                                    onChange={(e) => setEditText(e.target.value)}
+                                    className="w-full p-4 rounded-xl border bg-transparent font-medium resize-none outline-none transition-all focus:ring-4 focus:ring-emerald-500/10"
+                                    style={{ borderColor: dark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.1)", background: dark ? "rgba(0,0,0,0.2)" : "rgba(255,255,255,0.5)", color: dark ? 'white' : 'black' }}
+                                    rows={6}
+                                  />
+                                  <div className="flex justify-end gap-3">
+                                    <button type="button" onClick={() => setEditingIdx(null)} className="px-5 py-2.5 rounded-xl bg-slate-500/10 hover:bg-slate-500/20 text-slate-500 transition-colors font-black uppercase text-[10px] tracking-widest cursor-pointer">Cancel</button>
+                                     <button type="button" onClick={async () => {
+                                        const newSummaries = [...pastSummaries];
+                                        newSummaries[idx] = editText;
+                                        try {
+                                          await setDoc(doc(db, "users", user.uid), { pastSummaries: newSummaries }, { merge: true });
+                                          onSettingsUpdated({ pastSummaries: newSummaries }, true);
+                                          setEditingIdx(null);
+                                        } catch (err) {
+                                          console.error("Update failed:", err);
+                                        }
+                                     }} className="px-6 py-2.5 rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 transition-all font-black uppercase text-[10px] tracking-widest cursor-pointer">Save Item</button>
+                                  </div>
+                                </div>
+                              ) : deleteConfirmIdx === idx ? (
+                                <div className="text-center py-4">
+                                   <p className="text-sm font-bold text-red-500 mb-6">Permanently delete this neural summary?</p>
+                                   <div className="flex justify-center gap-4">
+                                     <button type="button" onClick={() => setDeleteConfirmIdx(null)} className="px-5 py-2.5 rounded-xl bg-slate-500/10 text-slate-500 font-black uppercase text-[10px] tracking-widest cursor-pointer">Back</button>
+                                     <button type="button" onClick={async () => {
+                                        const newSummaries = [...pastSummaries];
+                                        newSummaries.splice(idx, 1);
+                                        try {
+                                          await setDoc(doc(db, "users", user.uid), { pastSummaries: newSummaries }, { merge: true });
+                                          onSettingsUpdated({ pastSummaries: newSummaries }, true);
+                                          setDeleteConfirmIdx(null);
+                                        } catch (err) {
+                                          console.error("Delete failed:", err);
+                                        }
+                                     }} className="px-6 py-2.5 rounded-xl bg-red-500 text-white shadow-xl shadow-red-500/20 font-black uppercase text-[10px] tracking-widest cursor-pointer flex items-center gap-2">Confirm Delete</button>
+                                   </div>
+                                </div>
+                              ) : (
+                                <div className="pr-12 group-hover:pr-14 transition-all">
+                                  {summary}
+                                  <div className="absolute right-3 top-3 opacity-0 group-hover:opacity-100 transition-all flex flex-col gap-2 scale-90 group-hover:scale-100">
+                                    <button type="button" onClick={() => {
+                                      setEditingIdx(idx);
+                                      setEditText(summary);
+                                      setDeleteConfirmIdx(null);
+                                    }} className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white transition-all cursor-pointer flex items-center justify-center"><Edit2 size={14}/></button>
+                                    <button type="button" onClick={() => {
+                                      setDeleteConfirmIdx(idx);
+                                      setEditingIdx(null);
+                                    }} className="w-8 h-8 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all cursor-pointer flex items-center justify-center"><Trash2 size={14}/></button>
+                                  </div>
+                                </div>
+                              )}
+                    </div>
+                  ))}
+                  
+                  {confirmClearAll ? (
+                    <div className="w-full py-6 mt-8 rounded-2xl bg-red-500/10 border border-red-500/20 text-center flex flex-col items-center shadow-inner">
+                      <p className="text-red-500 font-bold mb-4 px-4 text-xs">This will erase all learned personalization. Are you sure?</p>
+                      <div className="flex gap-3">
+                        <button onClick={() => setConfirmClearAll(false)} className="px-5 py-2 rounded-xl border border-slate-500/30 text-slate-500 hover:bg-slate-500/10 font-bold transition-all text-[11px] uppercase tracking-widest cursor-pointer">Cancel</button>
+                        <button onClick={onClearMemory} className="px-5 py-2 rounded-xl bg-red-500 text-white font-bold hover:bg-red-600 shadow-xl shadow-red-500/20 transition-all text-[11px] uppercase tracking-widest cursor-pointer flex items-center gap-2"><Trash2 size={14}/> Yes, Purge All</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button onClick={() => setConfirmClearAll(true)} className="w-full py-4 rounded-2xl font-black text-red-500 border border-red-500/20 hover:bg-red-500/10 transition-all text-[10px] uppercase tracking-[0.3em] mt-8 cursor-pointer relative overflow-hidden group">
+                      <span className="relative z-10 flex items-center justify-center gap-2"><Trash2 size={14}/> Purge All Memory</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="text-center py-20 flex flex-col items-center">
+                  <div className="w-20 h-20 rounded-4xl bg-emerald-500/5 flex items-center justify-center text-4xl mb-6">🎐</div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.3em] opacity-20">Neural Cache Empty</p>
+                  <p className="text-[11px] mt-4 opacity-40 max-w-[200px] leading-relaxed font-bold">Brain data is automatically extracted after high-quality interactions.</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -202,9 +341,9 @@ function LeaderboardModal({ dark, onClose }) {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.8)" : "rgba(0,0,0,0.4)", backdropFilter: "blur(12px)" }}>
-      <div className="relative rounded-3xl p-8 w-full max-w-lg overflow-hidden" style={{ background: dark ? "#0a0a0a" : "#FFFFFF", border: `1px solid ${dark ? "#333333" : "#E2E8F0"}`, color: dark ? "white" : "black", animation: "fadeInUp 0.3s ease" }}>
-        <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors text-slate-400 hover:bg-black/10">✕</button>
+    <div className="fixed inset-0 z-100 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.85)" : "rgba(0,0,0,0.5)", backdropFilter: "blur(12px)" }}>
+      <div className="relative rounded-4xl p-10 w-full max-w-lg overflow-hidden shadow-2xl" style={{ background: dark ? "#0a0a0a" : "#FFFFFF", border: `1px solid ${dark ? "#222" : "#E2E8F0"}`, color: dark ? "white" : "black", animation: "fadeInUp 0.3s ease" }}>
+        <button onClick={onClose} className="absolute top-6 right-6 w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-all hover:bg-white/10 active:scale-90 text-slate-400"><X size={24} /></button>
         
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
@@ -220,12 +359,18 @@ function LeaderboardModal({ dark, onClose }) {
           {loading ? <div className="text-center py-4 text-sm opacity-50">Loading ranks...</div> : leaders.length > 0 ? leaders.map((l, i) => (
             <div key={i} className="flex items-center gap-4 p-3 rounded-2xl border relative overflow-hidden" style={{ borderColor: i === 0 ? "#F59E0B" : i === 1 ? "#94A3B8" : i === 2 ? "#B45309" : (dark ? "#222" : "#E2E8F0"), background: dark ? "#111" : "#FAFAFA" }}>
               <div className="text-xl font-black tabular-nums min-w-[24px] text-center" style={{ color: i === 0 ? "#F59E0B" : i === 1 ? "#94A3B8" : i === 2 ? "#B45309" : (dark ? "white" : "black") }}>#{i+1}</div>
-              <div className="w-10 h-10 rounded-full overflow-hidden bg-slate-200 shrink-0 border border-slate-300 dark:border-slate-700">
-                {l.photo ? <img src={l.photo} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs font-bold text-slate-500 bg-slate-200">{l.name[0].toUpperCase()}</div>}
+              <div className="w-10 h-10 rounded-full overflow-hidden shrink-0 border border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-800 relative flex items-center justify-center">
+                {l.photo ? (
+                  <img src={l.photo} alt={l.name} className="object-cover absolute inset-0 z-10 w-full h-full" onError={(e) => { e.target.style.display = 'none'; }} />
+                ) : (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-500/10 text-[10px] font-bold text-slate-400 capitalize">
+                    {l.name ? l.name[0].toUpperCase() : "U"}
+                  </div>
+                )}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-bold truncate text-sm">{l.name}</p>
-                <p className="text-[10px] opacity-60">Credits Used: {l.spent}</p>
+                <p className="text-[10px] opacity-60">Credits Used: {l.spent} • Weekly Participant</p>
               </div>
               {i < 3 && (
                 <div className="px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wider tabular-nums" style={{ background: i === 0 ? "rgba(245,158,11,0.1)" : "rgba(16,185,129,0.1)", color: i === 0 ? "#F59E0B" : "#10B981" }}>
@@ -257,9 +402,9 @@ function PricingModal({ dark, onClose }) {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.8)" : "rgba(0,0,0,0.4)", backdropFilter: "blur(12px)" }}>
-      <div className="relative rounded-2xl p-8 w-full max-w-lg overflow-hidden" style={{ background: dark ? "#000000" : "#FFFFFF", border: `1px solid ${dark ? "#333333" : "#E2E8F0"}`, color: dark ? "white" : "black", animation: "fadeInUp 0.3s ease" }}>
-        <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors text-slate-400 hover:bg-black/10">✕</button>
+    <div className="fixed inset-0 z-100 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.85)" : "rgba(0,0,0,0.5)", backdropFilter: "blur(12px)" }}>
+      <div className="relative rounded-3xl p-10 w-full max-w-lg overflow-hidden shadow-2xl" style={{ background: dark ? "#000000" : "#FFFFFF", border: `1px solid ${dark ? "#222" : "#E2E8F0"}`, color: dark ? "white" : "black", animation: "fadeInUp 0.3s ease" }}>
+        <button onClick={onClose} className="absolute top-6 right-6 w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-all hover:bg-white/10 active:scale-90 text-slate-400"><X size={24} /></button>
         
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500"><Zap size={22}/></div>
@@ -408,17 +553,16 @@ function AuthModal({ dark, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.7)" : "rgba(0,0,0,0.4)", backdropFilter: "blur(8px)" }}>
+    <div className="fixed inset-0 z-100 flex items-center justify-center px-4" style={{ background: dark ? "rgba(0,0,0,0.85)" : "rgba(0,0,0,0.5)", backdropFilter: "blur(12px)" }}>
       <div
-        className="relative rounded-3xl p-8 w-full max-w-md"
+        className="relative rounded-4xl p-10 w-full max-w-md shadow-2xl"
         style={{
-          background: dark ? "#1C2541" : "#FFFFFF",
-          border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "#E2E8F0"}`,
-          boxShadow: dark ? "0 25px 60px rgba(0,0,0,0.5)" : "0 25px 60px rgba(0,0,0,0.15)",
-          animation: "fadeInUp 0.4s ease",
+          background: dark ? "#0a0a0a" : "#FFFFFF",
+          border: `1px solid ${dark ? "#222" : "#E2E8F0"}`,
+          animation: "fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
         }}
       >
-        <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors" style={{ background: dark ? "rgba(255,255,255,0.06)" : "#F1F5F9", color: dark ? "rgba(255,255,255,0.4)" : "#94A3B8" }}>✕</button>
+        <button onClick={onClose} className="absolute top-6 right-6 w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-all hover:bg-white/10 active:scale-90 text-slate-400"><X size={24} /></button>
 
         <div className="text-center mb-6">
           <h2 className="text-2xl font-black tracking-tight bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #10B981, #F59E0B, #10B981)", backgroundSize: "200% auto", animation: "shimmer 4s linear infinite" }}>⚡ TaxBodh.com</h2>
@@ -510,89 +654,6 @@ function VerificationBanner({ dark }) {
   );
 }
 
-function Sidebar({ credits, onNewChat, sidebarOpen, setSidebarOpen, dark, toggle, user, onOpenAuth, onOpenSettings, chatHistory, onLoadChat, currentChatId, onOpenPricing, onOpenBuy }) {
-  return (
-    <>
-      {sidebarOpen && <div className="fixed inset-0 z-40 lg:hidden" style={{ background: dark ? "rgba(0,0,0,0.8)" : "rgba(0,0,0,0.3)", backdropFilter: "blur(4px)" }} onClick={() => setSidebarOpen(false)} />}
-      <aside className={`fixed top-0 left-0 h-full w-[260px] flex flex-col z-50 transition-all duration-300 ease-in-out lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`} style={{ background: dark ? "#000000" : "#FFFFFF", borderRight: `1px solid ${dark ? "#333" : "#E2E8F0"}` }}>
-        <div className="flex items-center gap-3 px-6 pt-8 pb-6">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20"><Zap size={20} fill="currentColor"/></div>
-          <h1 className="text-xl font-black tracking-tighter uppercase italic" style={{ color: dark ? "white" : "black" }}>TaxBodh<span className="text-emerald-500">.ai</span></h1>
-        </div>
-
-        <div className="px-4 mb-6">
-          <button onClick={() => { onNewChat(); setSidebarOpen(false); }} className="w-full py-2.5 px-4 rounded-xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer border hover:-translate-y-0.5 active:translate-y-0" style={{ background: "transparent", borderColor: "#10B981", color: "#10B981" }}>
-            <span className="text-lg">+</span> New Chat
-          </button>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-4 custom-scrollbar">
-          <p className="text-[10px] font-black uppercase tracking-[2px] opacity-30 mb-4 ml-2">History</p>
-          {chatHistory && chatHistory.length > 0 ? (
-            <div className="flex flex-col gap-1">
-              {chatHistory.map((chat) => (
-                <button key={chat.id} onClick={() => onLoadChat(chat.id, chat.messages)} className="group text-left px-3 py-2.5 rounded-xl text-xs font-medium truncate transition-all flex items-center gap-2" style={{ background: currentChatId === chat.id ? (dark ? "#1a1a1a" : "#F1F5F9") : "transparent", color: currentChatId === chat.id ? (dark ? "white" : "black") : (dark ? "rgba(255,255,255,0.4)" : "#64748B") }}>
-                  <div className={`w-1.5 h-1.5 rounded-full transition-all ${currentChatId === chat.id ? "bg-emerald-500 scale-100" : "bg-transparent scale-0"}`} />
-                  {chat.title || "New Conversation"}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-12 text-[10px] font-bold uppercase tracking-widest opacity-20">
-               No history
-            </div>
-          )}
-        </nav>
-
-        <div className="p-4 space-y-4" style={{ background: dark ? "#0a0a0a" : "#fafafa", borderTop: `1px solid ${dark ? "#222" : "#E2E8F0"}` }}>
-          {user ? (
-            <>
-              <div className="space-y-2">
-                <button onClick={() => onOpenSettings()} className="w-full py-2 px-3 rounded-lg text-[10px] font-bold uppercase tracking-widest flex items-center gap-3 transition-all hover:bg-black/5 dark:hover:bg-white/5" style={{ color: dark ? "rgba(255,255,255,0.6)" : "#475569" }}>
-                  <ShieldCheck size={14}/> Profile & Security
-                </button>
-                <button onClick={() => onOpenPricing()} className="w-full py-2 px-3 rounded-lg text-[10px] font-bold uppercase tracking-widest flex items-center gap-3 transition-all hover:bg-black/5 dark:hover:bg-white/5" style={{ color: dark ? "rgba(255,255,255,0.6)" : "#475569" }}>
-                  <Info size={14}/> Pricing & Limits
-                </button>
-              </div>
-
-              <div className="rounded-2xl px-5 py-4 border shadow-sm relative overflow-hidden group" style={{ background: dark ? "#111" : "#FFFFFF", borderColor: dark ? "#333" : "#E2E8F0" }}>
-                <div className="flex items-center justify-between mb-2">
-                   <p className="text-[10px] font-black uppercase tracking-widest opacity-40">Credits</p>
-                   <Zap size={14} className="text-amber-500"/>
-                </div>
-                <div className="flex items-end justify-between">
-                   <p className="text-3xl font-black tabular-nums tracking-tighter" style={{ color: dark ? "white" : "black" }}>{credits ?? "—"}</p>
-                   <button onClick={() => onOpenBuy()} className="text-[10px] bg-black text-white dark:bg-white dark:text-black font-black px-3 py-1.5 rounded-lg active:scale-95 transition-transform tracking-widest">BUY NOW</button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 pt-2">
-                <div className="w-10 h-10 rounded-xl overflow-hidden border-2 border-emerald-500/20 shadow-lg">
-                  {user.photoURL ? (
-                    <img src={user.photoURL} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-sm font-black bg-emerald-500 text-white">{(user.displayName || user.email || "?")[0].toUpperCase()}</div>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                   <p className="text-[11px] font-black truncate tracking-tight uppercase" style={{ color: dark ? "white" : "black" }}>{user.displayName || user.email?.split("@")[0]}</p>
-                   <button onClick={signOutUser} className="text-[9px] font-bold uppercase tracking-widest text-red-500 hover:underline">Log out</button>
-                </div>
-                <ThemeToggle dark={dark} toggle={toggle} />
-              </div>
-            </>
-          ) : (
-            <div className="space-y-3">
-               <button onClick={onOpenAuth} className="w-full py-3.5 px-4 rounded-xl font-black text-xs uppercase tracking-[2px] cursor-pointer text-white transition-all hover:translate-y-[-2px] active:translate-y-0" style={{ background: "#000", boxShadow: "0 10px 20px rgba(0,0,0,0.1)" }}>JOIN TAXBODH</button>
-               <ThemeToggle dark={dark} toggle={toggle} />
-            </div>
-          )}
-        </div>
-      </aside>
-    </>
-  );
-}
 
 function MessageBubble({ message, dark, onRetry, user }) {
   const isUser = message.role === "user";
@@ -601,28 +662,13 @@ function MessageBubble({ message, dark, onRetry, user }) {
   const [imageUrl, setImageUrl] = useState(null);
   const [imageLoading, setImageLoading] = useState(false);
 
-  useEffect(() => {
-    // Parse [GEN_PROMPT: ...] and fetch image if present
-    const promptMatch = message.content.match(/\[GEN_PROMPT:\s*(.*?)\]/);
-    if (promptMatch && !imageUrl && !imageLoading) {
-      const prompt = promptMatch[1];
-      generateImage(prompt);
-    }
-  }, [message.content, imageUrl, imageLoading]);
-
-  useEffect(() => {
-    const stopAudioHandler = () => setIsPlaying(false);
-    window.addEventListener("taxbodh-stop-audio", stopAudioHandler);
-    return () => window.removeEventListener("taxbodh-stop-audio", stopAudioHandler);
-  }, []);
-
-  const generateImage = async (prompt) => {
+  const generateImage = useCallback(async (prompt) => {
     setImageLoading(true);
     try {
       const res = await fetch("/api/generate-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ prompt, userId: user?.uid }),
       });
       const data = await res.json();
       if (data.url) setImageUrl(data.url);
@@ -631,7 +677,23 @@ function MessageBubble({ message, dark, onRetry, user }) {
     } finally {
       setImageLoading(false);
     }
-  };
+  }, [user?.uid]);
+
+  useEffect(() => {
+    // Parse [GEN_PROMPT: ...] and fetch image if present
+    const promptMatch = message.content.match(/\[GEN_PROMPT:\s*(.*?)\]/);
+    if (promptMatch && !imageUrl && !imageLoading) {
+      const prompt = promptMatch[1];
+      generateImage(prompt);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [message.content]);
+
+  useEffect(() => {
+    const stopAudioHandler = () => setIsPlaying(false);
+    window.addEventListener("taxbodh-stop-audio", stopAudioHandler);
+    return () => window.removeEventListener("taxbodh-stop-audio", stopAudioHandler);
+  }, []);
 
   const cleanContent = message.content.replace(/\[GEN_PROMPT:\s*(.*?)\]/g, "");
 
@@ -722,7 +784,7 @@ function MessageBubble({ message, dark, onRetry, user }) {
               <MoreVertical size={16} />
             </button>
             {showMenu && (
-              <div className="absolute right-0 top-10 mt-1 w-32 rounded-2xl shadow-2xl z-[100] py-2 overflow-hidden border animate-fadeInUp" style={{ background: dark ? "#111" : "#FFFFFF", borderColor: dark ? "#333" : "#E2E8F0" }}>
+              <div className="absolute right-0 top-10 mt-1 w-32 rounded-2xl shadow-2xl z-100 py-2 overflow-hidden border animate-fadeInUp" style={{ background: dark ? "#111" : "#FFFFFF", borderColor: dark ? "#333" : "#E2E8F0" }}>
                 <button onClick={handleCopy} className="w-full text-left px-4 py-2 text-xs font-bold flex items-center gap-2 hover:bg-emerald-500/10 hover:text-emerald-500 transition-colors cursor-pointer tracking-tight"><Copy size={13}/> Copy</button>
                 <button onClick={() => { setShowMenu(false); onRetry?.(); }} className="w-full text-left px-4 py-2 text-xs font-bold flex items-center gap-2 hover:bg-emerald-500/10 hover:text-emerald-500 transition-colors cursor-pointer tracking-tight"><RefreshCw size={13}/> Retry</button>
                 <div className="h-px bg-white/5 mx-2 my-1" />
@@ -768,9 +830,8 @@ function MessageBubble({ message, dark, onRetry, user }) {
 
         {!isUser && imageUrl && (
           <div className="mt-4 rounded-2xl overflow-hidden border border-emerald-500/20 shadow-lg group/img relative bg-slate-900">
-             {/* eslint-disable-next-line @next/next/no-img-element */}
-             <img src={imageUrl} alt="AI Visualization" className="w-full h-auto object-cover max-h-[400px] transition-transform duration-500 group-hover/img:scale-[1.02]" />
-             <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
+             <Image src={imageUrl} alt="AI Visualization" width={800} height={400} unoptimized className="w-full h-auto object-cover max-h-[400px] transition-transform duration-500 group-hover/img:scale-[1.02]" />
+             <div className="absolute inset-x-0 bottom-0 p-3 bg-linear-to-t from-black/80 to-transparent">
                 <p className="text-[0.65rem] text-white/90 font-black tracking-widest uppercase flex items-center gap-1.5 translate-y-2 group-hover:translate-y-0 transition-transform duration-500">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#10B981]" />
                   Visual Tax Intelligence Generated
@@ -785,7 +846,7 @@ function MessageBubble({ message, dark, onRetry, user }) {
               <div className="px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center gap-2 shadow-sm">
                 <ShieldCheck size={11} /> Expert Grounding
               </div>
-              <div className="h-px flex-1 bg-gradient-to-r from-emerald-500/20 to-transparent" />
+              <div className="h-px flex-1 bg-linear-to-r from-emerald-500/20 to-transparent" />
             </div>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -849,11 +910,34 @@ function EmptyState({ dark, isGuest }) {
   );
 }
 
+function SkeletonMessage({ dark }) {
+  return (
+    <div className="flex justify-start mb-6 animate-pulse w-full max-w-3xl">
+      <div className="w-full p-6 rounded-2xl border" style={{ background: dark ? "#0A0A0A" : "#FFFFFF", borderColor: dark ? "#333" : "#eaeaea" }}>
+        <div className="flex items-center gap-2 mb-4">
+           <div className="w-6 h-6 rounded-lg bg-emerald-500/20" />
+           <div className="h-2 w-24 rounded bg-emerald-500/10" />
+        </div>
+        <div className="space-y-3">
+          <div className="h-2.5 w-[90%] rounded bg-slate-300/10" />
+          <div className="h-2.5 w-[95%] rounded bg-slate-300/10" />
+          <div className="h-2.5 w-[70%] rounded bg-slate-300/10" />
+          <div className="h-2.5 w-[85%] rounded bg-slate-300/10" />
+        </div>
+        <div className="mt-8 flex gap-3">
+           <div className="h-10 w-24 rounded-xl bg-slate-300/5 border border-slate-300/10" />
+           <div className="h-10 w-24 rounded-xl bg-slate-300/5 border border-slate-300/10" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function TypingIndicator({ dark }) {
   return (
     <div className="flex justify-start mb-4" style={{ animation: "fadeInUp 0.3s ease" }}>
       <div className="rounded-2xl px-5 py-4" style={{ background: dark ? "#1C2541" : "#F1F5F9", border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "#E2E8F0"}`, borderRadius: "1rem 1rem 1rem 0.25rem" }}>
-        <p className="text-[0.65rem] font-semibold uppercase tracking-wider mb-2 flex items-center gap-1" style={{ color: "rgba(16,185,129,0.7)" }}>⚡ TaxBodh</p>
+        <p className="text-[0.65rem] font-semibold uppercase tracking-wider mb-2 flex items-center gap-1" style={{ color: "rgba(16,185,129,0.7)" }}>⚡ TaxBodh thinking...</p>
         <div className="flex gap-1.5">
           {[0, 1, 2].map((i) => <div key={i} className="w-2 h-2 rounded-full bg-emerald-500" style={{ animation: "bounce3 1.4s ease-in-out infinite", animationDelay: `${i * 0.2}s` }} />)}
         </div>
@@ -878,6 +962,7 @@ export default function Home() {
   const [showPricing, setShowPricing] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showBuy, setShowBuy] = useState(false);
+  const [showClientFiles, setShowClientFiles] = useState(false);
   const [guestUsed, setGuestUsed] = useState(0); 
   
   const [isThinking, setIsThinking] = useState(false);
@@ -886,8 +971,11 @@ export default function Home() {
   const [outputLength, setOutputLength] = useState("short"); // 'short' or 'long'
   const [attachment, setAttachment] = useState(null); 
   const [localSettings, setLocalSettings] = useState({});
+  const [isOnline, setIsOnline] = useState(true);
+  const [showScrollButton, setShowScrollButton] = useState(false);
   
   const messagesEndRef = useRef(null);
+  const scrollContainerRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -898,6 +986,54 @@ export default function Home() {
   useEffect(() => {
     if (userData?.settings) setLocalSettings(userData.settings);
   }, [userData]);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    setIsOnline(navigator.onLine);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  const handleScroll = (e) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.target;
+    const isAtBottom = scrollHeight - scrollTop - clientHeight < 100;
+    setShowScrollButton(!isAtBottom);
+  };
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const handleDeleteChat = async (id) => {
+    if (!user) return;
+    if (!confirm("Are you sure you want to delete this conversation?")) return;
+    try {
+      await deleteDoc(doc(db, "users", user.uid, "chats", id));
+      setChatHistory(prev => prev.filter(c => c.id !== id));
+      if (currentChatId === id) {
+        setMessages([]);
+        setCurrentChatId(null);
+      }
+    } catch (e) {
+      alert("Failed to delete chat.");
+    }
+  };
+
+  const handleClearMemory = async () => {
+    if (!user) return;
+    try {
+      await setDoc(doc(db, "users", user.uid), { pastSummaries: [] }, { merge: true });
+      // Update local state by force reloading userData or similar
+      window.location.reload(); 
+    } catch (e) {
+      alert("Failed to clear memory.");
+    }
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -1062,7 +1198,7 @@ export default function Home() {
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading, user, attachment, isThinking, isGuest, guestUsed, messages, webAccess, outputLength, currentChatId, chatHistory, enableImage]);
+  }, [input, isLoading, user, attachment, isThinking, isGuest, guestUsed, messages, webAccess, outputLength, currentChatId, enableImage]);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
@@ -1073,10 +1209,28 @@ export default function Home() {
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: dark ? "#000" : "#F8FAFC" }}>
       {showAuth && <AuthModal dark={dark} onClose={() => setShowAuth(false)} />}
-      {showSettings && <SettingsModal dark={dark} onClose={() => setShowSettings(false)} user={user} initialSettings={localSettings} onSettingsUpdated={(s) => setLocalSettings(s)} />}
+      {showSettings && (
+        <SettingsModal 
+          dark={dark} 
+          onClose={() => setShowSettings(false)} 
+          user={user} 
+          initialSettings={localSettings} 
+          onSettingsUpdated={(s, isMem) => {
+            if (isMem) {
+              // Deep merge update for memory
+              setLocalSettings(prev => ({ ...prev, ...s }));
+            } else {
+              setLocalSettings(s);
+            }
+          }} 
+          pastSummaries={localSettings.pastSummaries || userData?.pastSummaries || []} 
+          onClearMemory={handleClearMemory} 
+        />
+      )}
       {showPricing && <PricingModal dark={dark} onClose={() => setShowPricing(false)} />}
       {showLeaderboard && <LeaderboardModal dark={dark} onClose={() => setShowLeaderboard(false)} />}
       {showBuy && <BuyCreditsModal dark={dark} onClose={() => setShowBuy(false)} user={user} />}
+      {showClientFiles && <ClientFilesModal dark={dark} onClose={() => setShowClientFiles(false)} user={user} />}
 
       <Sidebar 
         credits={displayCredits} 
@@ -1090,163 +1244,235 @@ export default function Home() {
         onOpenSettings={() => setShowSettings(true)} 
         onOpenPricing={() => setShowPricing(true)}
         onOpenBuy={() => setShowBuy(true)}
+        onOpenClientFiles={() => setShowClientFiles(true)}
+        onOpenLeaderboard={() => setShowLeaderboard(true)}
         chatHistory={chatHistory} 
         onLoadChat={handleLoadChat} 
+        onDeleteChat={handleDeleteChat}
         currentChatId={currentChatId} 
+        isGuest={isGuest}
       />
 
-      <main className="flex-1 flex flex-col h-screen lg:ml-[260px]">
+      <main className="flex-1 flex flex-col h-[100dvh] lg:ml-[280px] relative z-0 overflow-hidden">
+
         {needsVerification && <VerificationBanner dark={dark} />}
 
-        <header className="flex flex-wrap items-center px-4 sm:px-6 py-3 sticky top-0 z-30 shrink-0 gap-y-3" style={{ background: dark ? "rgba(11,19,43,0.8)" : "rgba(255,255,255,0.85)", backdropFilter: "blur(16px)", borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.06)" : "#E2E8F0"}` }}>
-          <button onClick={() => setSidebarOpen(true)} className="lg:hidden mr-3 text-xl cursor-pointer flex items-center pr-1" style={{ color: dark ? "rgba(255,255,255,0.4)" : "#94A3B8" }}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 12h18M3 6h18M3 18h18"/></svg></button>
-          <div className="flex-1 min-w-[200px]">
-            <h2 className="text-sm font-semibold flex items-center gap-2" style={{ color: dark ? "rgba(255,255,255,0.8)" : "#0F172A" }}>Tax Consultation <span className="px-2 py-0.5 rounded-md text-[0.6rem] font-bold tracking-wider uppercase bg-emerald-500/10 text-emerald-500">Active</span></h2>
-            <p className="text-[0.65rem] mt-0.5 hidden sm:block" style={{ color: "rgba(16,185,129,0.8)" }}>Powered by Gemini 2.5 • Official Indian Tax Act Information</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            {!isGuest && (
-              <>
-                <button onClick={() => setShowLeaderboard(true)} className="w-9 h-9 flex items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 transition-colors shrink-0" title="View Weekly Leaderboard">
-                  <Trophy size={18} />
-                </button>
-                <div className="relative group/mode">
-                  <button 
-                    onClick={() => setOutputLength(outputLength === "short" ? "long" : "short")}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all hover:bg-black/5 dark:hover:bg-white/5 border border-transparent hover:border-emerald-500/20"
-                    style={{ color: outputLength === "long" ? "#10B981" : (dark ? "rgba(255,255,255,0.4)" : "#64748B") }}
-                  >
-                    {outputLength === "short" ? <RefreshCw size={12} className="opacity-50" /> : <Zap size={12} fill="currentColor" />}
-                    {outputLength === "short" ? "Brief Info" : "Deep Analysis"}
-                  </button>
-                  <div className="absolute right-0 top-full mt-1 w-48 p-2 rounded-2xl border bg-white dark:bg-black shadow-2xl scale-95 opacity-0 pointer-events-none group-hover/mode:scale-100 group-hover/mode:opacity-100 group-hover/mode:pointer-events-auto transition-all z-40" style={{ borderColor: dark ? "#333" : "#E2E8F0" }}>
-                    <button onClick={() => setOutputLength("short")} className="w-full text-left p-2.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
-                      <p className="text-[10px] font-black uppercase tracking-widest mb-0.5" style={{ color: outputLength === "short" ? "#10B981" : (dark ? "white" : "black") }}>Brief Mode</p>
-                      <p className="text-[9px] opacity-40 leading-tight">Fast, concise tax overviews with essential laws only.</p>
-                    </button>
-                    <button onClick={() => setOutputLength("long")} className="w-full text-left p-2.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 mt-1 transition-colors">
-                      <p className="text-[10px] font-black uppercase tracking-widest mb-0.5" style={{ color: outputLength === "long" ? "#10B981" : (dark ? "white" : "black") }}>Deep Mode</p>
-                      <p className="text-[9px] opacity-40 leading-tight">Comprehensive CA-level analysis with edge cases.</p>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="h-4 w-px bg-slate-400/20" />
-
-                <div className="flex items-center gap-4">
-                  <button 
-                    onClick={() => setWebAccess(!webAccess)} 
-                    className="flex flex-col items-center gap-1 group transition-all"
-                    title="Live Web Intelligence"
-                  >
-                    <div className={`w-8 h-4 rounded-full relative transition-colors ${webAccess ? "bg-emerald-500" : (dark ? "bg-white/10" : "bg-slate-200")}`}>
-                      <div className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform shadow-sm" style={{ transform: webAccess ? "translateX(18px)" : "translateX(2px)" }} />
-                    </div>
-                    <span className="text-[0.55rem] font-black uppercase tracking-tighter" style={{ color: webAccess ? "#10B981" : "#94A3B8" }}>Web AI</span>
-                  </button>
-
-                  <button 
-                    onClick={() => setIsThinking(!isThinking)} 
-                    className="flex flex-col items-center gap-1 group transition-all"
-                    title="Think Mode (Deep Reasoning)"
-                  >
-                    <div className={`w-8 h-4 rounded-full relative transition-colors ${isThinking ? "bg-amber-500" : (dark ? "bg-white/10" : "bg-slate-200")}`}>
-                      <div className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform shadow-sm" style={{ transform: isThinking ? "translateX(18px)" : "translateX(2px)" }} />
-                    </div>
-                    <span className="text-[0.55rem] font-black uppercase tracking-tighter" style={{ color: isThinking ? "#F59E0B" : "#94A3B8" }}>Think</span>
-                  </button>
-
-                  <button 
-                    onClick={() => setEnableImage(!enableImage)} 
-                    className="flex flex-col items-center gap-1 group transition-all"
-                    title="Visual Visualization"
-                  >
-                    <div className={`w-8 h-4 rounded-full relative transition-colors ${enableImage ? "bg-purple-500" : (dark ? "bg-white/10" : "bg-slate-200")}`}>
-                      <div className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform shadow-sm" style={{ transform: enableImage ? "translateX(18px)" : "translateX(2px)" }} />
-                    </div>
-                    <span className="text-[0.55rem] font-black uppercase tracking-tighter" style={{ color: enableImage ? "#A855F7" : "#94A3B8" }}>Visual</span>
-                  </button>
-                </div>
-              </>
-            )}
-            {isGuest && (
-              <button onClick={() => setShowAuth(true)} className="text-[0.7rem] px-5 py-2.5 rounded-2xl font-black cursor-pointer text-white tracking-widest shadow-xl transition-all hover:scale-[1.02] active:scale-95 flex items-center gap-2 group" style={{ background: "linear-gradient(135deg, #10B981, #059669)", boxShadow: "0 8px 16px rgba(16,185,129,0.2)" }}>
-                JOIN TAXBODH
-                <Zap size={14} className="group-hover:fill-white" />
+        <header className="flex flex-col sm:flex-row items-stretch sm:items-center px-4 sm:px-8 py-3 sticky top-0 z-30 shrink-0 gap-3" style={{ background: dark ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.95)", backdropFilter: "blur(25px)", borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "#E2E8F0"}` }}>
+          <div className="flex items-center justify-between w-full sm:w-auto overflow-hidden">
+            <div className="flex items-center gap-3">
+              <button 
+                onClick={() => setSidebarOpen(true)} 
+                className="lg:hidden w-10 h-10 rounded-xl flex items-center justify-center hover:bg-emerald-500/10 hover:text-emerald-500 transition-all cursor-pointer border border-transparent active:scale-95" 
+                style={{ color: dark ? "rgba(255,255,255,0.6)" : "#64748B", background: dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)" }}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
               </button>
-            )}
-            {!isGuest && (
-              <div className="flex items-center gap-2 pl-2">
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black tracking-tight border shadow-inner transition-colors" style={{ background: dark ? "rgba(245,158,11,0.08)" : "rgba(245,158,11,0.03)", borderColor: dark ? "rgba(245,158,11,0.15)" : "rgba(245,158,11,0.1)", color: "#F59E0B" }}>
-                  <Zap size={10} fill="currentColor"/>
-                  <span className="text-xs italic">{displayCredits ?? "—"}</span>
+              
+              <div className="flex flex-col">
+                <h2 className="text-[14px] font-black outfit flex items-center gap-2 uppercase tracking-tighter leading-none" style={{ color: dark ? "white" : "#0F172A" }}>
+                  TaxBodh 
+                  <span className="hidden xs:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[8px] font-black tracking-widest uppercase bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                    AI
+                  </span>
+                </h2>
+                <div className="flex items-center gap-1.5 mt-1">
+                  <div className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500 shadow-[0_0_8px_#10B981] animate-pulse' : 'bg-red-500'}`} />
+                  <span className="text-[9px] font-black uppercase tracking-widest opacity-40">{isOnline ? 'Neural Link Active' : 'Offline Mode'}</span>
                 </div>
               </div>
+            </div>
+
+            <div className="flex items-center gap-2 lg:hidden">
+              {!isGuest && (
+                <button onClick={() => setShowBuy(true)} className="flex items-center gap-2 px-3 py-2 rounded-xl font-black border transition-all active:scale-95 bg-amber-500/10 border-amber-500/30 text-amber-600">
+                  <Zap size={12} fill="currentColor"/>
+                  <span className="text-[10px] outfit">{displayCredits ?? "—"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 scroll-smooth">
+            {!isGuest && (
+              <>
+                <button 
+                  onClick={() => setWebAccess(!webAccess)} 
+                  className={`shrink-0 flex flex-col items-center justify-center gap-1 h-14 w-16 sm:w-20 sm:h-10 sm:flex-row sm:px-3 rounded-xl transition-all border-2 ${webAccess ? "bg-blue-500/10 border-blue-500/40 text-blue-500 shadow-[0_0_15px_rgba(59,130,246,0.1)]" : "bg-white/5 border-white/10 text-slate-500 hover:bg-white/10"}`}
+                >
+                  <ScanSearch size={16} className={webAccess ? "animate-pulse" : ""} />
+                  <span className="text-[8px] sm:text-[9px] uppercase font-black tracking-tighter">Web Search</span>
+                </button>
+                
+                <button 
+                  onClick={() => setIsThinking(!isThinking)} 
+                  className={`shrink-0 flex flex-col items-center justify-center gap-1 h-14 w-16 sm:w-20 sm:h-10 sm:flex-row sm:px-3 rounded-xl transition-all border-2 ${isThinking ? "bg-amber-500/10 border-amber-500/40 text-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.1)]" : "bg-white/5 border-white/10 text-slate-500 hover:bg-white/10"}`}
+                >
+                  <BrainCircuit size={16} className={isThinking ? "animate-pulse" : ""} />
+                  <span className="text-[8px] sm:text-[9px] uppercase font-black tracking-tighter">Deep Reason</span>
+                </button>
+
+                <button 
+                  onClick={() => setEnableImage(!enableImage)} 
+                  className={`shrink-0 flex flex-col items-center justify-center gap-1 h-14 w-16 sm:w-20 sm:h-10 sm:flex-row sm:px-3 rounded-xl transition-all border-2 ${enableImage ? "bg-purple-500/10 border-purple-500/40 text-purple-500 shadow-[0_0_15px_rgba(168,85,247,0.1)]" : "bg-white/5 border-white/10 text-slate-500 hover:bg-white/10"}`}
+                >
+                  <Sparkles size={16} className={enableImage ? "animate-pulse" : ""} />
+                  <span className="text-[8px] sm:text-[9px] uppercase font-black tracking-tighter">Visual AI</span>
+                </button>
+
+                <button 
+                  onClick={() => setShowLeaderboard(true)} 
+                  className={`shrink-0 flex flex-col items-center justify-center gap-1 h-14 w-16 sm:w-20 sm:h-10 sm:flex-row sm:px-3 rounded-xl transition-all border-2 bg-white/5 border-white/10 text-slate-500 hover:bg-white/10`}
+                >
+                  <Trophy size={16} className="text-amber-500" />
+                  <span className="text-[8px] sm:text-[9px] uppercase font-black tracking-tighter">Rankings</span>
+                </button>
+              </>
+            )}
+            
+            <div className="flex-1" />
+
+            {!isGuest && (
+              <div className="hidden lg:flex items-center gap-3">
+                <button onClick={() => setShowBuy(true)} className="flex items-center gap-2.5 px-4 py-2 rounded-xl font-black tracking-widest border transition-all hover:scale-105 active:scale-95 bg-amber-500/10 border-amber-500/30 text-amber-600 shadow-lg">
+                  <Zap size={14} fill="currentColor"/>
+                  <span className="text-xs outfit italic">{displayCredits ?? "—"}</span>
+                </button>
+              </div>
+            )}
+
+            {isGuest && (
+              <button onClick={() => setShowAuth(true)} className="shrink-0 text-[10px] px-4 py-2.5 rounded-xl font-black cursor-pointer text-white tracking-widest shadow-xl transition-all hover:translate-y-[-2px] active:translate-y-0 flex items-center gap-2 uppercase outfit italic" style={{ background: "linear-gradient(135deg, #10B981, #059669)" }}>
+                Initialize Account
+                <Zap size={14} fill="white" className="animate-pulse" />
+              </button>
             )}
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 pb-2" id="chatbox">
-          <div className="max-w-3xl mx-auto flex flex-col min-h-full justify-end">
+        <div 
+          className="flex-1 overflow-y-auto px-4 sm:px-8 py-8 pb-4 relative custom-scrollbar" 
+          id="chatbox"
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+        >
+          {showScrollButton && (
+            <button 
+              onClick={scrollToBottom}
+              className="fixed bottom-36 right-8 sm:right-12 z-40 w-12 h-12 rounded-3xl bg-emerald-500 text-white shadow-2xl flex items-center justify-center transition-all hover:scale-110 active:scale-90 animate-bounce cursor-pointer border-4 border-white/10"
+              title="Jump to latest"
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M7 13l5 5 5-5M7 6l5 5 5-5"/></svg>
+            </button>
+          )}
+          <div className="max-w-3xl mx-auto flex flex-col min-h-full">
             {messages.length === 0 ? <EmptyState dark={dark} isGuest={isGuest} /> : (
               <div className="mt-auto flex flex-col justify-end min-h-full">
                 {messages.map((msg, i) => <MessageBubble key={i} message={msg} dark={dark} user={user} onRetry={() => {
                   if (i === messages.length - 1 && msg.role === "assistant") {
-                     // remove the last message and regenerate
                      const popped = messages.slice(0, -1);
                      const lastUserMessage = popped[popped.length - 1];
                      if (lastUserMessage) {
                        setMessages(popped.slice(0, -1));
                        setInput(lastUserMessage.content);
                        if (lastUserMessage.attachment) setAttachment(lastUserMessage.attachment);
-                       // We can't immediately call handleSend because state setting is async,
-                       // But the user can just hit Enter again. For perfect UX, we just put it back in input.
                      }
                   }
                 }} />)}
-                {isLoading && <TypingIndicator dark={dark} />}
-                <div ref={messagesEndRef} className="h-4" />
+                {isLoading && (
+                  <div className="space-y-6">
+                    <TypingIndicator dark={dark} />
+                    <SkeletonMessage dark={dark} />
+                  </div>
+                )}
+                <div ref={messagesEndRef} className="h-8" />
               </div>
             )}
           </div>
         </div>
 
         {isGuest && guestUsed >= GUEST_FREE_LIMIT && messages.length > 0 && (
-          <div className="px-4 py-3 text-center" style={{ background: dark ? "rgba(16,185,129,0.1)" : "#D1FAE5", borderTop: `1px solid ${dark ? "rgba(16,185,129,0.2)" : "#A7F3D0"}` }}>
-            <p className="text-sm font-medium mb-2" style={{ color: dark ? "#34D399" : "#065F46" }}>🎉 You&apos;ve used your free message! Sign up to get <strong>100 free credits</strong> and keep chatting.</p>
-            <button onClick={() => setShowAuth(true)} className="px-6 py-2 rounded-xl text-white text-sm font-semibold cursor-pointer" style={{ background: "linear-gradient(135deg, #10B981, #059669)", boxShadow: "0 4px 15px rgba(16,185,129,0.3)" }}>Create Free Account</button>
+          <div className="mx-6 mb-4 p-5 rounded-3xl text-center relative overflow-hidden group shadow-2xl" style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.1), rgba(5,150,105,0.15))", border: `2px dashed rgba(16,185,129,0.3)` }}>
+            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 blur-3xl rounded-full"></div>
+            <p className="text-[11px] font-black uppercase tracking-[0.2em] mb-4 relative z-10" style={{ color: dark ? "#34D399" : "#065F46" }}>Neural sequence exhausted.</p>
+            <p className="text-sm font-bold mb-5 relative z-10 opacity-70">Register now to receive your <strong>100 Resource Units</strong> and secure expert tax consultations.</p>
+            <button onClick={() => setShowAuth(true)} className="px-8 py-3.5 rounded-2xl text-white text-xs font-black uppercase tracking-[0.3em] cursor-pointer relative z-10 transition-all hover:scale-105 active:scale-95 shadow-xl shadow-emerald-500/20" style={{ background: "linear-gradient(135deg, #10B981, #059669)" }}>Initialize Security Account</button>
           </div>
         )}
 
-        <div className="shrink-0 px-4 sm:px-6 py-4 pt-2" style={{ background: dark ? "rgba(28,37,65,0.7)" : "rgba(255,255,255,0.85)", backdropFilter: "blur(20px)", borderTop: `1px solid ${dark ? "rgba(255,255,255,0.06)" : "transparent"}` }}>
-          <div className="max-w-3xl mx-auto relative group">
+        <div className="shrink-0 px-4 sm:px-8 py-6 pt-2 relative z-10" style={{ background: dark ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.7)", backdropFilter: "blur(30px)" }}>
+          <div className="max-w-3xl mx-auto relative">
+            {!isOnline && (
+                <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-red-500 text-white text-[9px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full shadow-2xl animate-pulse whitespace-nowrap">
+                  No Connection — Input Disabled
+                </div>
+            )}
             {attachment && (
-              <div className="absolute -top-12 left-0 right-0 flex justify-start z-10 px-2" style={{ animation: "fadeInUp 0.2s ease" }}>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg shadow-lg text-xs" style={{ background: dark ? "#1E293B" : "#FFFFFF", border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "#E2E8F0"}`, color: dark ? "#E2E8F0" : "#1E293B" }}>
-                  <span>📎</span><span className="max-w-[150px] truncate font-medium">{attachment.name}</span><button onClick={() => setAttachment(null)} className="ml-2 w-5 h-5 rounded-full flex items-center justify-center hover:bg-black/10 cursor-pointer text-red-500">×</button>
+              <div className="absolute -top-14 left-0 flex justify-start z-10 animate-in fade-in slide-in-from-bottom-4 duration-300">
+                <div className="flex items-center gap-3 px-4 py-2 rounded-2xl shadow-2xl text-[10px] font-bold border-2 bg-white dark:bg-[#0a0a0a] border-emerald-500 text-slate-800 dark:text-slate-200">
+                  <span className="text-emerald-500">📁</span><span className="max-w-[200px] truncate">{attachment.name}</span><button onClick={() => setAttachment(null)} className="ml-3 w-6 h-6 rounded-xl flex items-center justify-center hover:bg-red-500/10 cursor-pointer text-red-500 transition-colors">✕</button>
                 </div>
               </div>
             )}
 
-            <div className="flex items-end gap-2 rounded-2xl px-3 py-2 transition-all relative z-20" style={{ background: dark ? "#162040" : "#FFFFFF", border: `1px solid ${attachment ? "#10B981" : (dark ? "rgba(255,255,255,0.15)" : "#CBD5E1")}`, boxShadow: dark ? "0 4px 20px rgba(0,0,0,0.3)" : "0 4px 15px rgba(0,0,0,0.05)" }}>
+            <div className={`flex items-end gap-2 sm:gap-3 rounded-[2rem] sm:rounded-4xl p-2 sm:p-3 transition-all relative z-40 ${!isOnline ? 'opacity-50' : ''} bg-white dark:bg-[#1a1a1a] border ${attachment ? 'border-emerald-500' : 'border-slate-200 dark:border-white/10'} shadow-[0_20px_50px_-15px_rgba(0,0,0,0.15)] dark:shadow-black/60`}>
               <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".pdf,.png,.jpg,.jpeg,.csv,.xlsx,.txt" />
-              <button onClick={(e) => { if (isGuest) { e.preventDefault(); setShowAuth(true); } else fileInputRef.current?.click(); }} title="Upload file up to 10MB (Costs 15 credits)" className="w-10 h-10 rounded-xl flex items-center justify-center text-lg cursor-pointer shrink-0 transition-colors" style={{ background: attachment ? "rgba(16,185,129,0.15)" : "transparent", color: attachment ? "#10B981" : (dark ? "rgba(255,255,255,0.3)" : "#94A3B8") }}>📎</button>
+              <button 
+                onClick={(e) => { 
+                  if (isGuest) { e.preventDefault(); setShowAuth(true); } 
+                  else if (isOnline) fileInputRef.current?.click(); 
+                }} 
+                className={`w-11 h-11 sm:w-12 sm:h-12 rounded-[1.2rem] flex items-center justify-center cursor-pointer shrink-0 transition-all ${attachment ? 'bg-emerald-500 text-white shadow-lg' : 'bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400 hover:text-emerald-500 hover:bg-emerald-500/10'}`}
+                title="Attach Document"
+              >
+                <div className="relative">
+                  <PlusCircle size={22} className={attachment ? "" : "opacity-80"} />
+                  {attachment && <div className="absolute -top-1 -right-1 w-3 h-3 bg-white rounded-full border-2 border-emerald-500" />}
+                </div>
+              </button>
 
-              <input ref={inputRef} type="text" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} placeholder={attachment ? "Ask about this file..." : "Ask about Indian tax laws..."} disabled={isLoading} onFocus={() => { if (isGuest && guestUsed >= GUEST_FREE_LIMIT) setShowAuth(true); }} className="flex-1 bg-transparent border-none outline-none text-[0.95rem] py-2 px-1 disabled:opacity-40 min-w-0" style={{ color: dark ? "rgba(255,255,255,0.9)" : "#0F172A" }} />
+              <div className="flex-1 relative min-w-0">
+                <input 
+                  ref={inputRef} 
+                  type="text" 
+                  value={input} 
+                  onChange={(e) => setInput(e.target.value)} 
+                  onKeyDown={handleKeyDown} 
+                  onFocus={() => {
+                    // Force scroll to bottom on small devices when keyboard pops up
+                    if (window.innerWidth < 640) setTimeout(scrollToBottom, 300);
+                  }}
+                  placeholder={attachment ? "Analyze document..." : "Ask TaxBodh..."} 
+                  disabled={isLoading || !isOnline} 
+                  className="w-full bg-transparent border-none outline-none text-base py-2.5 sm:py-3 px-1 disabled:opacity-40 font-medium outfit text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/20" 
+                />
+              </div>
               
-              <div className="flex items-center gap-2 shrink-0 self-center pb-1">
+              <div className="flex items-center gap-4 shrink-0 pb-1 pr-1">
                 {(!isGuest && (input.trim() || attachment)) && (
-                  <div className="text-right leading-none"><p className="text-[0.55rem] font-bold tracking-wider uppercase mb-0.5" style={{ color: dark ? "rgba(255,255,255,0.4)" : "#94A3B8" }}>Cost</p><p className="text-[0.7rem] font-semibold flex items-center gap-0.5" style={{ color: "#F59E0B" }}>⚡{isThinking ? "25" : (attachment ? "15" : "5")}</p></div>
+                  <div className="text-right hidden sm:block">
+                    <p className="text-[8px] font-black tracking-widest uppercase opacity-30 mb-0.5">Payload Cost</p>
+                    <p className="text-[11px] font-black outfit text-amber-500 flex items-center justify-end gap-1">⚡ {isThinking ? "25" : (attachment ? "15" : "5")}</p>
+                  </div>
                 )}
-                {isGuest && input.trim() && <span className="text-[0.65rem] px-2 py-1 rounded-md font-bold tracking-wider" style={{ background: "rgba(16,185,129,0.1)", color: "#10B981" }}>FREE</span>}
-                <button onClick={() => { if (isGuest && guestUsed >= GUEST_FREE_LIMIT) setShowAuth(true); else handleSend(); }} disabled={(!input.trim() && !attachment) || isLoading} className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-lg cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed transition-all" style={{ background: ((input.trim() || attachment) && !isLoading) ? "#10B981" : (dark ? "rgba(255,255,255,0.1)" : "#E2E8F0"), boxShadow: ((input.trim() || attachment) && !isLoading) ? "0 4px 15px rgba(16,185,129,0.35)" : "none" }}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: "rotate(45deg) translateX(-1px)" }}><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                <button 
+                  onClick={() => { if (isGuest && guestUsed >= GUEST_FREE_LIMIT) setShowAuth(true); else handleSend(); }} 
+                  className={`w-14 h-12 rounded-[1.25rem] flex items-center justify-center text-white transition-all shadow-xl bg-emerald-500 shadow-[0_10px_25px_-5px_rgba(16,185,129,0.3)] ${((input.trim() || attachment) && !isLoading) ? 'scale-100 hover:scale-[1.08] active:scale-95 cursor-pointer opacity-100' : 'cursor-default opacity-80'}`} 
+                  disabled={isLoading}
+                >
+                  {isLoading ? (
+                    <div className="w-5 h-5 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
+                  ) : (
+                    <div className="flex items-center gap-2">
+                       <Send size={20} className={((input.trim() || attachment) && !isLoading) ? "-translate-x-px translate-y-px" : "opacity-50"} />
+                    </div>
+                  )}
                 </button>
               </div>
             </div>
             
-            <p className="text-[0.6rem] text-center mt-3" style={{ color: dark ? "rgba(255,255,255,0.3)" : "#94A3B8" }}>{isGuest ? "Sign up for 100 free credits and unlimited AI tax advice." : "TaxBodh.com can make mistakes. Always consult a certified CA for critical financial decisions."}</p>
+            <p className="text-[9px] font-black text-center mt-5 uppercase tracking-[0.2em] opacity-20" style={{ color: dark ? "white" : "black" }}>
+              {isGuest ? "Verify session for high-priority computation." : "System Warning: Generative AI may produce halluncinations. Professional consultation advised."}
+            </p>
           </div>
         </div>
       </main>

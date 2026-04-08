@@ -28,59 +28,95 @@ import {
 const ParticleBackground = () => {
   const [particles, setParticles] = React.useState([]);
   const [glows, setGlows] = React.useState([]);
+  const [sparkles, setSparkles] = React.useState([]);
+  const [shootingStars, setShootingStars] = React.useState([]);
   
   React.useEffect(() => {
-    // Small fast sparkles (chamk)
+    // Small fast moving particles
     setParticles([...Array(50)].map((_, i) => ({
       id: i,
-      size: Math.random() * 4 + 2,
+      size: Math.random() * 3 + 1,
       left: `${Math.random() * 100}%`,
       top: `${Math.random() * 100}%`,
-      animDuration: `${Math.random() * 8 + 8}s`,
-      animDelay: `${Math.random() * 5}s`,
-      color: Math.random() > 0.6 ? 'amber' : 'emerald'
+      animDuration: `${Math.random() * 20 + 10}s`,
+      animDelay: `${Math.random() * 10}s`,
+      opacity: Math.random() * 0.4 + 0.1
     })));
     
-    // Large slow glowing orbs
-    setGlows([...Array(5)].map((_, i) => ({
+    // Large slow drifting glowing orbs
+    setGlows([...Array(8)].map((_, i) => ({
       id: i,
-      size: Math.random() * 300 + 200,
+      size: Math.random() * 500 + 400,
+      left: `${Math.random() * 120 - 10}%`,
+      top: `${Math.random() * 120 - 10}%`,
+      animDuration: `${Math.random() * 50 + 30}s`,
+      animDelay: `${Math.random() * 10}s`,
+      color: i % 4 === 0 ? 'emerald' : (i % 4 === 1 ? 'amber' : (i % 4 === 2 ? 'teal' : 'sky'))
+    })));
+
+    // Fast tiny sparkles (chamk / stars) - increased density
+    setSparkles([...Array(80)].map((_, i) => ({
+      id: i,
       left: `${Math.random() * 100}%`,
       top: `${Math.random() * 100}%`,
-      animDuration: `${Math.random() * 30 + 30}s`,
-      animDelay: `${Math.random() * 10}s`,
-      color: i % 2 === 0 ? 'emerald' : 'amber'
+      size: Math.random() * 3 + 1,
+      duration: `${Math.random() * 4 + 1}s`,
+      delay: `${Math.random() * 10}s`
+    })));
+
+    // Rare shooting stars for that "wow" factor
+    setShootingStars([...Array(4)].map((_, i) => ({
+      id: i,
+      left: `${Math.random() * 100}%`,
+      top: `${Math.random() * 50}%`,
+      delay: `${Math.random() * 20}s`,
+      duration: `${Math.random() * 2 + 1}s`
     })));
   }, []);
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-      <div className="absolute top-0 left-0 w-full h-full bg-linear-to-b from-white via-emerald-50/30 to-white opacity-80"></div>
+      <div className="absolute top-0 left-0 w-full h-full bg-linear-to-b from-white via-emerald-50/10 to-white opacity-80 backdrop-blur-[2px]"></div>
       
       <style>{`
         @keyframes float-particle {
           0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; }
-          20% { opacity: 0.8; box-shadow: 0 0 20px currentColor; }
-          80% { opacity: 0.8; }
-          100% { transform: translateY(-200px) translateX(100px) scale(0); opacity: 0; }
+          10% { opacity: 0.5; }
+          90% { opacity: 0.5; }
+          100% { transform: translateY(-400px) translateX(200px) scale(0.2); opacity: 0; }
         }
         @keyframes drift {
-          0% { transform: translate(0, 0) scale(1); }
-          33% { transform: translate(50px, -50px) scale(1.1); }
-          66% { transform: translate(-30px, 20px) scale(0.9); }
-          100% { transform: translate(0, 0) scale(1); }
+          0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+          50% { transform: translate(150px, -80px) scale(1.2) rotate(5deg); }
+          100% { transform: translate(-80px, 80px) scale(0.8) rotate(-5deg); }
+        }
+        @keyframes sparkle-pulse {
+          0%, 100% { transform: scale(0); opacity: 0; filter: blur(0px); }
+          50% { transform: scale(1.8); opacity: 1; filter: blur(1px); box-shadow: 0 0 20px currentColor, 0 0 40px currentColor; }
+        }
+        @keyframes shooting-star {
+          0% { transform: translateX(0) translateY(0) rotate(-45deg) scale(0); opacity: 0; }
+          10% { opacity: 1; scale(1); }
+          20% { transform: translateX(300px) translateY(300px) rotate(-45deg) scale(1); opacity: 0; }
+          100% { transform: translateX(300px) translateY(300px) rotate(-45deg) scale(0); opacity: 0; }
+        }
+        @keyframes bg-glow {
+          0% { background-position: 0% 0%; }
+          50% { background-position: 100% 100%; }
+          100% { background-position: 0% 0%; }
         }
       `}</style>
 
-      {/* Base chamk / glow */}
-      <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[1200px] h-[700px] bg-emerald-500/20 blur-[150px] rounded-full mix-blend-multiply animate-pulse" style={{ animationDuration: '8s' }}></div>
-      <div className="absolute top-1/3 -right-20 w-[800px] h-[800px] bg-amber-400/15 blur-[130px] rounded-full mix-blend-multiply animate-pulse" style={{ animationDuration: '12s' }}></div>
+      {/* Static large glow patches with slow pulse */}
+      <div className="absolute -top-60 -left-60 w-[1200px] h-[1000px] bg-emerald-500/10 blur-[200px] rounded-full mix-blend-multiply animate-pulse" style={{ animationDuration: '12s' }}></div>
+      <div className="absolute top-1/3 -right-60 w-[1100px] h-[1100px] bg-amber-400/10 blur-[180px] rounded-full mix-blend-multiply animate-pulse" style={{ animationDuration: '18s' }}></div>
+      <div className="absolute bottom-0 left-1/3 w-[1000px] h-[800px] bg-teal-400/5 blur-[150px] rounded-full mix-blend-multiply animate-pulse" style={{ animationDuration: '20s' }}></div>
       
       {/* Drifting large glowing orbs */}
       {glows.map(g => (
         <div key={`glow-${g.id}`} 
-          className={`absolute rounded-full blur-[80px] opacity-40 mix-blend-multiply
-            ${g.color === 'emerald' ? 'bg-emerald-400' : 'bg-amber-300'}`}
+          className={`absolute rounded-full blur-[120px] opacity-25 mix-blend-multiply transition-all
+            ${g.color === 'emerald' ? 'bg-emerald-400' : (g.color === 'amber' ? 'bg-amber-300' : (g.color === 'teal' ? 'bg-teal-300' : 'bg-sky-200'))}`}
           style={{
             width: `${g.size}px`,
             height: `${g.size}px`,
@@ -91,18 +127,44 @@ const ParticleBackground = () => {
         ></div>
       ))}
 
-      {/* Moving shining particles (chamk) */}
+      {/* Shooting Stars */}
+      {shootingStars.map(ss => (
+        <div key={`ss-${ss.id}`}
+          className="absolute h-[2px] w-[150px] bg-linear-to-r from-transparent via-emerald-400 to-white opacity-0"
+          style={{
+            left: ss.left,
+            top: ss.top,
+            animation: `shooting-star ${ss.duration} linear infinite ${ss.delay}`
+          }}
+        ></div>
+      ))}
+
+      {/* Tiny Sparkling Chamk (Stars) */}
+      {sparkles.map(s => (
+         <div key={`sparkle-${s.id}`}
+           className={`${s.id % 2 === 0 ? 'bg-emerald-300' : 'bg-amber-200'} rounded-full text-emerald-400`}
+           style={{
+             position: 'absolute',
+             width: `${s.size}px`,
+             height: `${s.size}px`,
+             left: s.left,
+             top: s.top,
+             animation: `sparkle-pulse ${s.duration} ease-in-out infinite ${s.delay}`
+           }}
+         ></div>
+      ))}
+
+      {/* Rising soft particles */}
       {particles.map((p) => (
         <div key={`part-${p.id}`}
-          className={`absolute rounded-full opacity-0
-            ${p.color === 'emerald' ? 'bg-emerald-400 text-emerald-400' : 'bg-amber-400 text-amber-400'}`}
+          className="absolute rounded-full bg-emerald-500/20"
           style={{
             width: `${p.size}px`,
             height: `${p.size}px`,
             left: p.left,
             top: p.top,
             animation: `float-particle ${p.animDuration} linear infinite ${p.animDelay}`,
-            boxShadow: `0 0 ${p.size * 2}px currentColor`
+            opacity: p.opacity
           }}
         ></div>
       ))}

@@ -2,6 +2,8 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { Inter, Outfit } from "next/font/google";
 
+import Script from "next/script";
+
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
@@ -13,6 +15,10 @@ const outfit = Outfit({
   variable: "--font-outfit",
   display: "swap",
 });
+
+export const viewport = {
+  themeColor: "#10b981",
+};
 
 export const metadata = {
   title: "TaxBodh.ai — India's Most Advanced AI Tax Consultant | Expert Tax Advice",
@@ -85,9 +91,24 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${inter.variable} ${outfit.variable}`}>
-       <head>
-          <link rel="icon" href="/favicon.ico" />
-       </head>
+        <head>
+          <link rel="icon" href="/favicon.png" />
+          <link rel="manifest" href="/manifest.json" />
+          <meta name="theme-color" content="#10b981" />
+          <meta name="apple-mobile-web-app-capable" content="yes" />
+          <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+          <meta name="apple-mobile-web-app-title" content="TaxBodh.ai" />
+          <link rel="apple-touch-icon" href="/logo.png" />
+          <Script id="sw-registration" strategy="afterInteractive">
+            {`
+              if ('serviceWorker' in navigator && window.location.hostname !== 'localhost') {
+                window.addEventListener('load', function() {
+                  navigator.serviceWorker.register('/sw.js');
+                });
+              }
+            `}
+          </Script>
+        </head>
       <body className="font-sans antialiased text-slate-900 bg-white selection:bg-emerald-100 selection:text-emerald-900">
         <AuthProvider>{children}</AuthProvider>
       </body>

@@ -81,6 +81,7 @@ export async function POST(request) {
     // Deduct via Firebase transaction/Fieldvalue
     await userRef.update({
       credits: FieldValue.increment(-cost),
+      creditsSpent: FieldValue.increment(cost)
     });
 
     const remainingCredits = currentCredits - cost;

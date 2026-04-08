@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
 import { collection, getDocs, query, orderBy } from "firebase/firestore";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowLeft, BookOpen, Clock } from "lucide-react";
 
 export default function BlogsPage() {
@@ -55,9 +56,9 @@ export default function BlogsPage() {
               <Link href={`/blogs/${blog.id}`} key={blog.id} className="group flex flex-col bg-white rounded-3xl overflow-hidden border border-slate-200 hover:border-emerald-500/50 hover:shadow-2xl hover:shadow-emerald-500/10 transition-all cursor-pointer">
                 <div className="h-48 bg-slate-100 relative overflow-hidden">
                   {blog.imageUrl ? (
-                    <img src={blog.imageUrl} alt={blog.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    <Image src={blog.imageUrl} alt={blog.title} fill unoptimized className="object-cover group-hover:scale-105 transition-transform duration-500" />
                   ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center group-hover:scale-105 transition-transform duration-500">
+                    <div className="w-full h-full bg-linear-to-br from-emerald-400 to-emerald-600 flex items-center justify-center group-hover:scale-105 transition-transform duration-500">
                       <BookOpen size={48} className="text-white/30" />
                     </div>
                   )}

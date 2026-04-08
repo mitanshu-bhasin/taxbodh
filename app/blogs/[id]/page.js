@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowLeft, Clock, Calendar, Share2 } from "lucide-react";
 import { useParams } from "next/navigation";
 
@@ -101,8 +102,8 @@ export default function BlogPost() {
           </div>
 
           {blog.imageUrl && (
-            <div className="mb-12 rounded-[2.5rem] overflow-hidden bg-slate-100 shadow-2xl border border-slate-100 h-[300px] sm:h-[450px]">
-              <img src={blog.imageUrl} alt={blog.title} className="w-full h-full object-cover" />
+            <div className="mb-12 rounded-[2.5rem] overflow-hidden bg-slate-100 shadow-2xl border border-slate-100 h-[300px] sm:h-[450px] relative">
+              <Image src={blog.imageUrl} alt={blog.title} fill unoptimized className="object-cover" />
             </div>
           )}
 
